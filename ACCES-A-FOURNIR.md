@@ -16,3 +16,10 @@ Les valeurs secrètes se saisissent dans Vercel → Settings → Environment Var
 | 9 | Heure du point hebdomadaire | Événement dominical « POINT HEBDOMADAIRE » | Disponibilités non consultables (aucun agenda connecté) | À fixer ensemble ; modifier l'événement | HH:MM |
 
 Mots de passe : changez celui du compte d'Eliott dès que possible (il a été partagé dans une conversation).
+
+## Veille & opportunités
+
+| Élément | Fonction débloquée | Remarque |
+|---------|--------------------|----------|
+| `ANTHROPIC_API_KEY` (recommandé) ou une clé Gemini disposant d'un quota | Analyse par IA avec recherche web : priorités 1 à 4 justifiées, personnalités présentes, possibilités d'interview, **toute la partie Europe**, détection des annulations | L'API Anthropic est payante (prépaiement possible, plafond réglable). Le palier gratuit Gemini de ce compte répond « quota dépassé ». Variable facultative `VEILLE_MODEL` pour choisir le modèle. |
+| Rien | Flux officiel « Que faire à Paris » (Ville de Paris) : événements culturels de Paris, ajoutés chaque matin avec leur page officielle | Actif. Les fiches sont marquées « À évaluer » tant qu'aucune IA ne les a analysées. |
