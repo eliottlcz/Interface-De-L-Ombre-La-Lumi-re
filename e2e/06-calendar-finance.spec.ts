@@ -204,7 +204,7 @@ test("finances : échéance « à régler » → « À ne pas oublier » (Eliott
   await expect(arthur.page.getByText("Location studio Lyon")).toHaveCount(0);
   const csv = await (await eliott.page.request.get("/api/export/finances?format=csv")).text();
   const lines = csv.replace(/^﻿/, "").split("\r\n");
-  expect(lines[0]).toBe("Date;Type;Montant (€);Montant signé (€);Catégorie;Description;Responsable;Épisode;Statut;Échéance;Justificatifs");
+  expect(lines[0]).toBe("Date;Type;Montant (€);Montant signé (€);Payé par;Pour;Part d'Eliott (%);Catégorie;Description;Responsable;Épisode;Statut;Échéance;Justificatifs");
   const micro = lines.find((l) => l.includes("Micro cravate"))!;
   expect(micro).toContain(";1234;-1234;"); // entiers sans décimale
   expect(lines.find((l) => l.includes("Abonnement montage"))!).toContain(";89,90;-89,90;"); // virgule décimale (Excel FR)
