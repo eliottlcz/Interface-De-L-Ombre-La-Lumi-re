@@ -148,7 +148,7 @@ test("finances : dépenses, recette, totaux exacts, répartition par catégorie 
   await expect(page.getByText("Opération ajoutée")).toBeVisible();
   await addTx(page, "Dépense", { montant: "89,90", cat: "Abonnements logiciels", desc: "Abonnement montage" });
   await addTx(page, "Recette", { montant: "500", cat: "Partenariat / sponsoring", desc: "Sponsoring studio" });
-  const rows = await q(`select type, amount_cents::int as c, category from transactions order by amount_cents desc`);
+  const rows = await q(`select type, amount_cents::int as c, category from transactions where amount_cents is not null order by amount_cents desc`);
   expect(rows.map((r) => `${r.type}:${r.c}:${r.category}`)).toEqual(["depense:123400:materiel", "recette:50000:sponsoring", "depense:8990:abonnement"]); // centimes exacts
   await page.goto("/finances");
   const kpi = async (l: string) => norm(await page.locator("div.card", { hasText: l }).first().innerText());

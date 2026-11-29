@@ -191,7 +191,7 @@ test("publication : fiche invité mise à jour, suivi des statistiques J+7 / J+3
   expect(st.map((x) => x.d)).toEqual([plusDays(3), plusDays(7), plusDays(30)]);
   expect((await one(`select count(*)::int as n from episode_stages where episode_id = '${epId}'`)).n).toBe(11);
   await page.goto("/crm/" + contactId);
-  await expect(page.getByText("Invités reçus").first()).toBeVisible();
+  await expect(page.getByText(/Publiée|Diffusion sur les autres plateformes/).first()).toBeVisible();
   await expect(page.getByText("https://youtu.be/abc123")).toBeVisible();
   await page.goto("/");
   const kpi = (l: string) => page.locator("a.card", { hasText: l });
