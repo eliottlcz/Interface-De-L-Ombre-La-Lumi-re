@@ -124,9 +124,9 @@ export async function ingestFeed(events: Awaited<ReturnType<typeof fetchParisFee
 export async function runParisFeed(trigger: "cron" | "manuel", today = todayISO(), fetcher: typeof fetchParisFeed = fetchParisFeed) {
   const [run] = await db.insert(s.watchRuns).values({ jobKey: "flux-paris", trigger, status: "en_cours" }).returning();
   try {
-    const { events, scanned } = await fetcher(today);
+    const { events, scanned, diagnostic } = await fetcher(today);
     const r = await ingestFeed(events, today);
-    await db.update(s.watchRuns).set({ status: "succes", found: events.length, added: r.added, updated: r.updated, finishedAt: new Date(), message: `${scanned} événement(s) lu(s) dans le flux officiel de la Ville de Paris, ${events.length} retenu(s) (culture) · ${r.added} ajout(s)` }).where(eq(s.watchRuns.id, run.id));
+    await db.update(s.watchRuns).set({ status: "succes", found: events.length, added: r.added, updated: r.updated, finishedAt: new Date(), message: `${scanned} événement(s) lu(s) dans le flux officiel de la Ville de Paris, ${events.length} retenu(s) (culture) · ${r.added} ajout(s)${diagnostic ? ` · ${diagnostic}` : ""}` }).where(eq(s.watchRuns.id, run.id));
     return { ok: true as const, added: r.added, updated: r.updated, read: scanned };
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);
