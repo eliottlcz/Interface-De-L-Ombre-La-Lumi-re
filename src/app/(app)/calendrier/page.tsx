@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { requirePagePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { db, schema as s } from "@/lib/db";
@@ -17,7 +17,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [events, contents, users, contacts, episodes, tasks] = await Promise.all([
     db.select({ e: s.events, assigneeName: s.users.name, episodeTitle: s.episodes.title, contactName: sql<string | null>`nullif(trim(${s.contacts.firstName} || ' ' || ${s.contacts.lastName}), '')` })
       .from(s.events).leftJoin(s.users, eq(s.users.id, s.events.assigneeId)).leftJoin(s.episodes, eq(s.episodes.id, s.events.episodeId)).leftJoin(s.contacts, eq(s.contacts.id, s.events.contactId))
-      .where(sql`(${s.events.rrule} is null and ${s.events.startsAt} >= ${parisToUtc(from)} and ${s.events.startsAt} <= ${parisToUtc(to)}) or (${s.events.rrule} is not null and ${s.events.startsAt} <= ${parisToUtc(to)})`),
+      .where(or(and(isNull(s.events.rrule), gte(s.events.startsAt, parisToUtc(from)), lte(s.events.startsAt, parisToUtc(to))), and(isNotNull(s.events.rrule), lte(s.events.startsAt, parisToUtc(to))))),
     can(user, "production.voir") ? db.select({ c: s.contents, ownerName: s.users.name, episodeTitle: s.episodes.title }).from(s.contents).leftJoin(s.users, eq(s.users.id, s.contents.ownerId)).leftJoin(s.episodes, eq(s.episodes.id, s.contents.episodeId))
       .where(and(gte(s.contents.plannedDate, from), lte(s.contents.plannedDate, to))) : Promise.resolve([]),
     listUsers(), listContactOptions(), listEpisodeOptions(),

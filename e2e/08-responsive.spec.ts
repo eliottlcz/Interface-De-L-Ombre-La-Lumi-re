@@ -156,12 +156,12 @@ test.describe("iPhone : mêmes fonctionnalités", () => {
     await expect(phone.page.locator("table")).toBeHidden(); // tableau remplacé par des cartes
     await expect(phone.page.getByRole("link", { name: "E-mail" }).first()).toHaveAttribute("href", /^mailto:/);
     // déplacement sans glisser-déposer
-    const [c] = await q(`select id, first_name from contacts where category = 'a_contacter' and archived_at is null limit 1`);
-    await phone.page.goto("/crm?vue=kanban&categorie=a_contacter");
+    const [c] = await q(`select id, first_name from contacts where pipeline_status = 'a_demarcher' and archived_at is null limit 1`);
+    await phone.page.goto("/crm?vue=kanban&statut=tous");
     const card = phone.page.locator("div.rounded-xl", { hasText: c.first_name }).first();
-    await card.getByLabel("Déplacer vers").selectOption("a_relancer");
+    await card.getByLabel("Changer l'état d'avancement").selectOption("relance_a_effectuer");
     await expect.poll(async () => (await q(`select category from contacts where id = '${c.id}'`))[0].category).toBe("a_relancer");
-    await q(`update contacts set category = 'a_contacter' where id = '${c.id}'`);
+    await q(`update contacts set category = 'a_contacter', pipeline_status = 'a_demarcher' where id = '${c.id}'`);
     await desk.ctx.close(); await phone.ctx.close();
   });
 

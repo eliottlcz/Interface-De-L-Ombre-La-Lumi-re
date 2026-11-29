@@ -88,14 +88,14 @@ test("réponse reçue ; déplacement entre catégories (liste puis Kanban glisse
   const arthur = await session(browser, "arthur");
   const [c] = await row(`select id from contacts where email = 'camille.durand@example.org'`);
   await eliott.page.goto("/crm/" + c.id);
-  await eliott.page.getByLabel("Déplacer vers").selectOption("a_contacter");
+  await eliott.page.getByLabel("État d'avancement").selectOption("a_demarcher");
   await expect.poll(async () => (await row(`select category from contacts where id = '${c.id}'`))[0].category).toBe("a_contacter");
-  await arthur.page.goto("/crm?categorie=a_contacter");
+  await arthur.page.goto("/crm?statut=a_demarcher");
   await expect(arthur.page.getByRole("cell", { name: N })).toBeVisible();
 
   await eliott.page.goto("/crm?vue=kanban");
   const card = eliott.page.locator("a", { hasText: N }).first();
-  const target = eliott.page.locator("section", { has: eliott.page.getByText("Mail envoyé", { exact: true }) }).first();
+  const target = eliott.page.locator("section", { has: eliott.page.getByText("2. Contact envoyé", { exact: true }) }).first();
   const a = await card.boundingBox(); const b = await target.boundingBox();
   await eliott.page.mouse.move(a!.x + 30, a!.y + 15); await eliott.page.mouse.down();
   await eliott.page.mouse.move(a!.x + 50, a!.y + 25, { steps: 4 });

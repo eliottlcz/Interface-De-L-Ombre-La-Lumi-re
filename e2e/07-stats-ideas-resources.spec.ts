@@ -159,9 +159,9 @@ test("tâche quotidienne : rappels d'échéance et de relance sans doublon, idé
   expect(r1.report.idees.status).toBe("non_configure");
   expect(r1.report.synchronisation).toEqual({ youtube: "non connecté", instagram: "non connecté", tiktok: "non connecté" });
   const n1 = await q(`select title from notifications where user_id = '${a.id}' and type in ('echeance','relance')`);
-  expect(n1.map((x) => x.title).sort()).toEqual(["En retard : Rendre le sous-titrage", "Relance du jour : Sam Relance"]);
+  expect(n1.map((x) => x.title).sort()).toEqual(["En retard : Rendre le sous-titrage", "Relance du jour : Sam Relance", "Échéance aujourd'hui : Publier les 2 Reels prévus aujourd'hui, dimanche 29 novembre"].sort());
   await run(); // deuxième passage le même jour
-  expect((await one(`select count(*)::int as n from notifications where user_id = '${a.id}' and type in ('echeance','relance')`)).n).toBe(2); // pas de doublon
+  expect((await one(`select count(*)::int as n from notifications where user_id = '${a.id}' and type in ('echeance','relance')`)).n).toBe(3); // pas de doublon
   const { ctx, page } = await session(browser, "arthur");
   await page.getByRole("button", { name: "Notifications" }).click();
   await expect(page.getByText("En retard : Rendre le sous-titrage")).toBeVisible();
