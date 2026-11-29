@@ -596,6 +596,7 @@ export const watchEvents = pgTable("watch_events", {
 }, (t) => [uniqueIndex("watch_events_dedupe_unique").on(t.dedupeKey), index("watch_events_date_idx").on(t.startsOn)]);
 
 export const watchLinks = pgTable("watch_links", {
+  id: uuid("id").notNull().defaultRandom(),
   eventId: uuid("event_id").notNull().references(() => watchEvents.id, { onDelete: "cascade" }),
   kind: varchar("kind", { length: 20 }).notNull().$type<"tache" | "contact_rencontre" | "opportunite_crm">(),
   refId: uuid("ref_id").notNull(),

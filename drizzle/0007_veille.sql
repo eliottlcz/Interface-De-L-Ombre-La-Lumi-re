@@ -59,12 +59,14 @@ CREATE INDEX watch_events_date_idx ON watch_events (starts_on);
 CREATE INDEX watch_events_scope_idx ON watch_events (scope, status, starts_on);
 --> statement-breakpoint
 CREATE TABLE watch_links (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
   event_id uuid NOT NULL REFERENCES watch_events(id) ON DELETE CASCADE,
   kind varchar(20) NOT NULL,
   ref_id uuid NOT NULL,
   label varchar(300),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (event_id, kind, ref_id),
+  CONSTRAINT watch_links_id_unique UNIQUE (id),
   CONSTRAINT watch_link_kind_valid CHECK (kind IN ('tache','contact_rencontre','opportunite_crm'))
 );
 --> statement-breakpoint

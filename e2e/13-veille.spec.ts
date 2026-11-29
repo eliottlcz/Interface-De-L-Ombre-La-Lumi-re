@@ -7,7 +7,10 @@ const one = async (text: string) => (await q(text))[0];
 const E = { top: "Avant-première Les Ombres (test)", jour: "Masterclass du jour (test)", europe: "Festival de Berlin (test)", annule: "Concert annulé (test)" };
 
 test("préparation : événements de test dans la base (jamais en production)", async () => {
-  await q(`delete from watch_events where title like '%(test)%'`);
+  await q(`delete from watch_events where title like '%(test)%' or title like 'Vernissage%'`);
+  await q(`delete from events where title like 'Veille — %'`);
+  await q(`delete from tasks where title like 'Préparer : %(test)%'`);
+  await q(`delete from contacts where first_name = 'Jeanne' and last_name = 'Martin'`);
   const ins = (title: string, scope: string, d: number, city: string, country: string, prio: number, extra = "") => q(`
     insert into watch_events (scope, title, description, category, starts_on, venue, city, country, price_text, is_free, sources, people, editorial_interest, interview_opportunities, scores, priority, priority_reason, recommendation, opportunity_types, dedupe_key, origin ${extra ? ", " + extra.split("=")[0] : ""})
     values ('${scope}', '${title}', 'Description de test', 'cinema', '${plusDays(d)}', 'Salle de test', '${city}', '${country}', '10 €', false,
@@ -37,10 +40,10 @@ test("rubrique : sections « du jour » et « 5 à ne pas manquer », onglets Pa
   const d = dialog(page);
   await expect(d.getByText("Site officiel")).toBeVisible();
   await expect(d.getByText("Pourquoi cette priorité")).toBeVisible();
-  await expect(d.getByText("Présence confirmée")).toBeVisible();
-  await expect(d.getByText("Présence probable")).toBeVisible();
+  await expect(d.getByText("Présence confirmée", { exact: true })).toBeVisible();
+  await expect(d.getByText("Présence probable", { exact: true })).toBeVisible();
   await expect(d.getByText("Non communiquées")).toBeVisible(); // conditions d'accès inconnues : dites comme telles
-  await expect(d.getByText("Non confirmée")).toBeVisible(); // inscription inconnue
+  await expect(d.getByText("Non confirmée", { exact: true })).toBeVisible(); // inscription inconnue
   await ctx.close();
 });
 
