@@ -84,7 +84,7 @@ describe("recherches planifiées", () => {
   it("extraction JSON tolérante au texte autour", () => { expect(extractJson('Voici : {"events":[]} fin')).toEqual({ events: [] }); expect(() => extractJson("rien")).toThrow(); });
 });
 
-import { parseParisRecord } from "../src/lib/veille-feeds";
+import { explainParisRecord, nextOccurrence, parseParisRecord } from "../src/lib/veille-feeds";
 describe("flux officiel de la Ville de Paris", () => {
   const rec = { title: "Avant-première du film <b>Les Ombres</b>", lead_text: "Projection suivie d'une rencontre avec la réalisatrice.", date_start: "2026-12-05T20:00:00+01:00", date_end: "2026-12-05T22:00:00+01:00",
     address_name: "Cinéma Le Studio", address_city: "Paris", price_type: "payant", price_detail: "8 € / 5 € tarif réduit", url: "https://quefaire.paris.fr/123", tags: "Cinéma;Rencontre" };
@@ -99,11 +99,20 @@ describe("flux officiel de la Ville de Paris", () => {
     const cond = parseParisRecord({ ...rec, price_type: "gratuit sous condition" }, today)!; expect(cond.isFree).toBeNull(); expect(cond.accessConditions).toMatch(/conditions/);
     expect(parseParisRecord({ ...rec, price_type: undefined, price_detail: undefined }, today)!.isFree).toBeNull();
   });
+  it("une série (pièce, expo) est retenue à sa prochaine date précise d'après ses occurrences", () => {
+    const serie = { ...rec, title: "Spectacle de danse", lead_text: "Une création chorégraphique.", tags: "Danse", date_start: "2026-10-01T20:00:00+01:00", date_end: "2027-02-01T22:00:00+01:00",
+      occurrences: "2026-10-02T20:00:00+01:00_2026-10-02T22:00:00+01:00;2026-12-03T19:30:00+01:00_2026-12-03T21:30:00+01:00;2026-12-10T19:30:00+01:00_2026-12-10T21:30:00+01:00" };
+    const e = parseParisRecord(serie, today)!;
+    expect(e.startsOn).toBe("2026-12-03"); expect(e.startsTime).toBe("19:30"); expect(e.endsOn).toBeNull(); expect(e.category).toBe("spectacle");
+    expect(nextOccurrence("rien", today, "2027-01-01")).toBeNull();
+    expect(nextOccurrence(["2026-12-20T10:00:00", "2026-12-01"], today, "2027-01-01")?.day).toBe("2026-12-01");
+  });
   it("ignore ce qui n'est pas culturel, passé, trop lointain ou trop long", () => {
     expect(parseParisRecord({ ...rec, title: "Vide-grenier du quartier", tags: "Brocante", lead_text: "Bonnes affaires" }, today)).toBeNull();
     expect(parseParisRecord({ ...rec, date_start: "2026-11-01T20:00:00+01:00", date_end: "2026-11-02T22:00:00+01:00" }, today)).toBeNull();
     expect(parseParisRecord({ ...rec, date_start: "2027-03-05T20:00:00+01:00", date_end: "2027-03-05T22:00:00+01:00" }, today)).toBeNull();
     expect(parseParisRecord({ ...rec, title: "Exposition permanente", date_start: "2026-10-01T10:00:00+01:00", date_end: "2027-09-01T10:00:00+01:00", tags: "Exposition" }, today)).toBeNull();
+    expect(explainParisRecord({ ...rec, title: "Exposition permanente", date_start: "2026-10-01T10:00:00+01:00", date_end: "2027-09-01T10:00:00+01:00", tags: "Exposition" }, today).reason).toMatch(/série longue/);
     expect(parseParisRecord({ title: "x" }, today)).toBeNull();
   });
 });

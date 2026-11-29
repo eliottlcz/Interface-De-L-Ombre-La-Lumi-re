@@ -31,20 +31,34 @@ const arr = (v: unknown): string[] => Array.isArray(v) ? v.map(String) : typeof 
 export function parseParisRecord(r: Record<string, unknown>, today = todayISO(), horizonDays = 60): FeedEvent | null {
   return explainParisRecord(r, today, horizonDays).event;
 }
+/** Prochaine date à venir d'une série d'après le champ « occurrences » (format tolérant : on repère toutes les dates ISO du texte). */
+export function nextOccurrence(occ: unknown, today: string, horizon: string): { day: string; time: string | null } | null {
+  const text = Array.isArray(occ) ? occ.join(";") : typeof occ === "string" ? occ : "";
+  const found = [...text.matchAll(/(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/g)].map((m) => ({ day: m[1], time: m[2] && m[2] !== "00:00" ? m[2] : null }));
+  const upcoming = found.filter((f) => f.day >= today && f.day <= horizon).sort((a, b) => a.day.localeCompare(b.day) || (a.time ?? "99").localeCompare(b.time ?? "99"));
+  return upcoming[0] ?? null;
+}
+
 export function explainParisRecord(r: Record<string, unknown>, today = todayISO(), horizonDays = 60): { event: FeedEvent | null; reason: string } {
   const no = (reason: string) => ({ event: null, reason });
   const title = str(r.title); const start = str(r.date_start); if (!title || !start) return no("titre ou date absents");
-  const startsOn = start.slice(0, 10); const end = str(r.date_end); const endsOn = end ? end.slice(0, 10) : null;
+  const horizon = addDaysISO(today, horizonDays);
+  let startsOn = start.slice(0, 10); const end = str(r.date_end); let endsOn: string | null = end ? end.slice(0, 10) : null;
+  let time = /T(\d{2}:\d{2})/.exec(start)?.[1] ?? null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn) || Number.isNaN(Date.parse(startsOn))) return no("date invalide");
   if ((endsOn ?? startsOn) < today) return no("passé");
-  if (startsOn > addDaysISO(today, horizonDays)) return no("trop lointain");
-  if (endsOn && Date.parse(endsOn) - Date.parse(startsOn) > 60 * 864e5) return no("trop long (longue exposition)");
+  const long = endsOn !== null && Date.parse(endsOn) - Date.parse(startsOn) > 45 * 864e5;
+  if (long || startsOn < today) { // série ou événement déjà commencé : on retient sa prochaine date précise, sinon on l'écarte
+    const occ = nextOccurrence(r.occurrences, today, horizon);
+    if (!occ) return no(long ? "série longue sans date à venir" : "déjà commencé sans date à venir");
+    startsOn = occ.day; time = occ.time; endsOn = null;
+  }
+  if (startsOn > horizon) return no("trop lointain");
   const tags = arr(r.tags);
   const hay = norm(`${title} ${tags.join(" ")} ${str(r.lead_text) ?? ""} ${str(r.qfap_tags) ?? ""}`);
   const cat = CATS.find(([, re]) => re.test(hay))?.[0];
   if (!cat) return no("non culturel (aucun mot-clé)");
   const pt = norm(str(r.price_type) ?? ""); const detail = str(r.price_detail);
-  const time = /T(\d{2}:\d{2})/.exec(start)?.[1] ?? null;
   const url = str(r.url);
   return { reason: "retenu", event: {
     title: stripHtml(title).slice(0, 300), description: str(r.lead_text) ? stripHtml(String(r.lead_text)).slice(0, 600) : null, category: cat, startsOn,
@@ -57,7 +71,7 @@ export function explainParisRecord(r: Record<string, unknown>, today = todayISO(
 }
 
 /** Récupère les événements des prochains jours (pagination) ; lève une erreur lisible si le flux est indisponible. */
-export async function fetchParisFeed(today = todayISO(), horizonDays = 60, maxPages = 4): Promise<{ events: FeedEvent[]; scanned: number; diagnostic?: string }> {
+export async function fetchParisFeed(today = todayISO(), horizonDays = 60, maxPages = 6): Promise<{ events: FeedEvent[]; scanned: number; diagnostic?: string }> {
   const events: FeedEvent[] = []; let scanned = 0; const reasons: Record<string, number> = {}; let sample: Record<string, unknown> | null = null;
   for (let page = 0; page < maxPages; page++) {
     const p = new URLSearchParams({ limit: "100", offset: String(page * 100), order_by: "date_start asc",
