@@ -11,7 +11,7 @@ import type { AttachmentView } from "@/lib/queries";
 import { formatDate } from "@/lib/dates";
 
 type Section = keyof typeof RESOURCE_SECTION;
-export type ResourceRow = { id: string; section: Section; category: string | null; title: string; description: string | null; body: string | null; url: string | null; restricted: boolean; updatedAt: string; files: AttachmentView[] };
+export type ResourceRow = { id: string; section: Section; category: string | null; title: string; description: string | null; body: string | null; url: string | null; links: { label: string; url: string }[]; restricted: boolean; updatedAt: string; files: AttachmentView[] };
 
 /** Charte relevée sur les visuels officiels du média (Ressources → Identité visuelle). */
 const PALETTE = [["Noir", "#000000"], ["Or", "#DFC662"], ["Crème", "#F5F4F0"], ["Gris", "#8F8A80"], ["Rayure sombre", "#1B180C"], ["Olive", "#594F27"]];
@@ -32,7 +32,7 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
         description="Identité visuelle, documents, modèles de messages et savoir-faire de production — au même endroit."
         actions={<>
           {canVault && <Link href="/ressources/coffre-fort" className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-4 text-sm hover:border-gold"><KeyRound className="size-4 text-gold" />Coffre-fort</Link>}
-          {canEdit && <Button variant="gold" onClick={() => setEdit("new")}><Plus className="size-4" />Ajouter une ressource</Button>}
+          {canEdit && <Button variant="gold" onClick={() => setEdit("new")}><Plus className="size-4" />{tab === "idees" ? "Ajouter une idée" : "Ajouter une ressource"}</Button>}
         </>} />
       <Tabs value={tab} onChange={(v) => { setTab(v); setCat(""); }} className="mb-4" items={(Object.keys(RESOURCE_SECTION) as Section[]).map((k) => ({ value: k, label: RESOURCE_SECTION[k], count: resources.filter((r) => r.section === k).length }))} />
       <div className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
@@ -85,6 +85,7 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
           <div className="flex flex-col gap-5">
             {view.description && <p className="text-soft">{view.description}</p>}
             {view.url && <a href={view.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-gold"><ExternalLink className="size-4" />Ouvrir {view.url.includes("google.com") ? "dans Google Drive" : "le lien"}</a>}
+            {view.links.length > 0 && <ul className="flex flex-col gap-1 text-sm">{view.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 break-all text-gold"><ExternalLink className="size-4 shrink-0" />{l.label || l.url}</a></li>)}</ul>}
             {view.body && (
               <div>
                 <div className="mb-2 flex items-center justify-between"><span className="eyebrow">Texte</span><Button size="sm" onClick={() => copy(view.body!)}><Copy className="size-3.5" />Copier</Button></div>
@@ -108,15 +109,16 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
 
 function ResourceForm({ init, section, canRestricted, onDone }: { init: ResourceRow | null; section: Section; canRestricted: boolean; onDone: () => void }) {
   const { pending, exec } = useAction();
-  const [v, setV] = useState({ section: init?.section ?? section, category: init?.category ?? RESOURCE_CATEGORIES[section][0], title: init?.title ?? "", description: init?.description ?? "", body: init?.body ?? "", url: init?.url ?? "", restricted: init?.restricted ?? false });
+  const [v, setV] = useState({ section: init?.section ?? section, category: init?.category ?? RESOURCE_CATEGORIES[section][0], title: init?.title ?? "", description: init?.description ?? "", body: init?.body ?? "", url: init?.url ?? "", linksText: (init?.links ?? []).map((l) => l.url).join("\n"), restricted: init?.restricted ?? false });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   return (
-    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); exec(() => saveResource(init?.id ?? null, v as ResInputT), { onSuccess: onDone }); }}>
+    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); exec(() => saveResource(init?.id ?? null, { ...v, links: v.linksText.split(/\s+/).filter(Boolean).map((url) => ({ label: "", url })) } as ResInputT), { onSuccess: onDone }); }}>
       <Field label="Rubrique"><Select value={v.section} onChange={(e) => setV({ ...v, section: e.target.value as Section, category: RESOURCE_CATEGORIES[e.target.value as Section][0] })}>{Object.entries(RESOURCE_SECTION).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
       <Field label="Catégorie"><Select value={v.category ?? ""} onChange={set("category")}>{RESOURCE_CATEGORIES[v.section].map((c) => <option key={c} value={c}>{c}</option>)}</Select></Field>
       <Field label="Titre" required className="sm:col-span-2"><Input value={v.title} onChange={set("title")} required /></Field>
       <Field label="Description" className="sm:col-span-2"><Input value={v.description} onChange={set("description")} /></Field>
       <Field label="Lien (Google Drive, Canva…)" className="sm:col-span-2"><Input type="url" value={v.url} onChange={set("url")} /></Field>
+      <Field label="Autres liens, documents ou sources (un par ligne)" className="sm:col-span-2"><Textarea rows={3} value={v.linksText} onChange={set("linksText")} /></Field>
       <Field label="Texte (modèle de mail, script…)" className="sm:col-span-2" hint="Copiable en un geste depuis la ressource."><Textarea rows={8} value={v.body} onChange={set("body")} /></Field>
       {canRestricted && <div className="sm:col-span-2"><Checkbox checked={v.restricted} onChange={(x) => setV({ ...v, restricted: x })} label="Ressource restreinte (contrats, documents administratifs)" /></div>}
       <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="ghost" onClick={onDone}>Annuler</Button><Button type="submit" variant="gold" loading={pending}>Enregistrer</Button></div>

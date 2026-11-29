@@ -69,9 +69,12 @@ export async function generateDailyIdeas(triggeredBy: string | null): Promise<Ge
   try {
     const past = await db.select({ title: s.ideas.title }).from(s.ideas).where(gte(s.ideas.day, addDaysISO(day, -120))).orderBy(desc(s.ideas.day)).limit(120);
     const crm = await db.select({ f: s.contacts.firstName, l: s.contacts.lastName, p: s.contacts.profession }).from(s.contacts).limit(300);
+    const manual = await db.select({ t: s.resources.title, d: s.resources.description, b: s.resources.body, c: s.resources.category }).from(s.resources).where(eq(s.resources.section, "idees")).limit(60);
+    const manualTxt = manual.map((m) => `- ${m.t}${m.c ? ` [${m.c}]` : ""}${m.d ? ` : ${m.d}` : ""}${m.b ? ` — ${m.b.slice(0, 400)}` : ""}`).join("\n");
     const user = `Nous sommes le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "full", timeZone: "Europe/Paris" }).format(new Date())}.
 Déjà proposé (à ne pas répéter) :\n${past.map((p) => `- ${p.title}`).join("\n") || "- (rien)"}
 Déjà dans le CRM :\n${crm.map((c) => `- ${c.f} ${c.l}${c.p ? ` (${c.p})` : ""}`).join("\n") || "- (vide)"}
+Idées déposées manuellement par l'équipe (s'en inspirer, les prolonger ou les croiser, sans les recopier) :\n${manualTxt || "- (aucune)"}
 Propose les deux idées du jour.`;
 
     const client = new Anthropic();

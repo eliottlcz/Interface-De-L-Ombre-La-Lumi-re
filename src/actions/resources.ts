@@ -9,13 +9,14 @@ import { audit } from "@/lib/audit";
 
 const blank = (v: unknown) => (v === "" ? null : v);
 const ResInput = z.object({
-  section: z.enum(["identite", "documents", "communication", "production"]),
+  section: z.enum(["identite", "documents", "communication", "production", "idees"]),
   category: z.preprocess(blank, z.string().max(80).nullable().optional()),
   title: z.string().trim().min(1, "Le titre est obligatoire").max(300),
   description: z.preprocess(blank, z.string().max(5000).nullable().optional()),
   body: z.preprocess(blank, z.string().max(50000).nullable().optional()),
   url: z.preprocess(blank, z.url({ message: "Lien invalide" }).nullable().optional()),
   restricted: z.boolean().default(false),
+  links: z.array(z.object({ label: z.string().max(200).default(""), url: z.url({ message: "Lien invalide" }) })).max(20).default([]),
 });
 export type ResInputT = z.input<typeof ResInput>;
 
