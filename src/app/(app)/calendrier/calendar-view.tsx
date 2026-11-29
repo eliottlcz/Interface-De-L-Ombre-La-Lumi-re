@@ -7,7 +7,7 @@ import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, use
 import { useId } from "react";
 import { Avatar, Badge, Button, Checkbox, ConfirmButton, Field, IconButton, Input, Modal, PageHeader, Segmented, Select, Textarea, useAction, cx } from "@/components/ui";
 import { MonthGrid } from "@/components/month-grid";
-import { deleteEvent, moveEvent, saveEvent, type EventInputT } from "@/actions/calendar";
+import { deleteEvent, moveEvent, saveEvent, setEventDone, type EventInputT } from "@/actions/calendar";
 import { moveContentDate } from "@/actions/production";
 import { EVENT_COLOR, EVENT_TYPE } from "@/lib/labels";
 import { addDaysISO, todayISO } from "@/lib/dates";
@@ -17,6 +17,7 @@ export type CalItem = {
   id: string; source: "event" | "content"; title: string; type: keyof typeof EVENT_TYPE; date: string; time: string | null; endTime: string | null; allDay: boolean;
   assigneeId: string | null; assigneeName: string | null; contactId: string | null; contactName: string | null; episodeId: string | null; episodeTitle: string | null;
   taskId: string | null; location: string | null; notes: string | null; done: boolean;
+  eventId: string; shared: boolean; rrule: string | null; recurring: boolean;
 };
 type Mode = "mois" | "semaine" | "jour";
 const weekStart = (d: string) => addDaysISO(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7));
@@ -40,7 +41,7 @@ export function CalendarView({ items, anchor, users, contacts, episodes, tasks, 
   const open = (id: string) => setViewing(items.find((i) => i.id === id) ?? null);
   const move = (id: string, d: string) => {
     const it = items.find((i) => i.id === id); if (!it) return;
-    if (it.source === "content") { if (canEditContent) exec(() => moveContentDate(id, d)); } else if (canEdit) exec(() => moveEvent(id, d));
+    if (it.source === "content") { if (canEditContent) exec(() => moveContentDate(id, d)); } else if (it.recurring) { setViewing(it); } else if (canEdit) exec(() => moveEvent(id, d));
   };
   const color = (i: CalItem) => EVENT_COLOR[i.type];
 
@@ -92,7 +93,7 @@ export function CalendarView({ items, anchor, users, contacts, episodes, tasks, 
             </dl>
             {viewing.notes && <p className="whitespace-pre-wrap rounded-xl border border-line bg-night p-3 text-sm text-soft">{viewing.notes}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              {viewing.source === "event" && canEdit && <ConfirmButton variant="ghost" message="Supprimer cet événement ?" onConfirm={() => exec(() => deleteEvent(viewing.id), { onSuccess: () => setViewing(null) })}><Trash2 className="size-4" /></ConfirmButton>}
+              {viewing.source === "event" && canEdit && <ConfirmButton variant="ghost" message={viewing.recurring ? "Supprimer toute la série de ce rendez-vous ?" : "Supprimer cet événement ?"} onConfirm={() => exec(() => deleteEvent(viewing.eventId), { onSuccess: () => setViewing(null) })}><Trash2 className="size-4" /></ConfirmButton>}
               {viewing.source === "content" ? <Link className="inline-flex h-10 items-center rounded-full border border-line-strong px-4 text-sm" href={viewing.episodeId ? `/production/${viewing.episodeId}#contenus` : "/contenus"}>Ouvrir le contenu</Link>
                 : canEdit && <Button variant="gold" onClick={() => { setEditing(viewing); setViewing(null); }}>Modifier</Button>}
             </div>
@@ -170,15 +171,18 @@ function EventForm({ init, users, contacts, episodes, tasks, onDone }: { init: C
     start: isNew ? "10:00" : init.time ?? "10:00", end: isNew ? "" : init.endTime ?? "",
     assigneeId: isNew ? "" : init.assigneeId ?? "", contactId: isNew ? "" : init.contactId ?? "", episodeId: isNew ? "" : init.episodeId ?? "",
     taskId: isNew ? "" : init.taskId ?? "", location: isNew ? "" : init.location ?? "", notes: isNew ? "" : init.notes ?? "",
+    repeat: isNew ? "none" : init.rrule ? "weekly" : "none", shared: isNew ? false : init.shared,
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   return (
-    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); exec(() => saveEvent(isNew ? null : init.id, v as EventInputT), { onSuccess: onDone }); }}>
+    <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); exec(() => saveEvent(isNew ? null : init.eventId, v as unknown as EventInputT), { onSuccess: onDone }); }}>
       <Field label="Titre" required className="sm:col-span-2"><Input value={v.title} onChange={set("title")} required /></Field>
       <Field label="Type"><Select value={v.type} onChange={set("type")}>{Object.entries(EVENT_TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
       <Field label="Date"><Input type="date" value={v.day} onChange={set("day")} required /></Field>
       <div className="sm:col-span-2"><Checkbox checked={v.allDay} onChange={(x) => setV({ ...v, allDay: x })} label="Toute la journée" /></div>
       {!v.allDay && <><Field label="Début"><Input type="time" value={v.start} onChange={set("start")} /></Field><Field label="Fin"><Input type="time" value={v.end} onChange={set("end")} /></Field></>}
+      <Field label="Répétition"><Select value={v.repeat} onChange={set("repeat")}><option value="none">Ne se répète pas</option><option value="weekly">Chaque semaine (même jour)</option></Select></Field>
+      <div className="flex items-end pb-1"><Checkbox checked={v.shared} onChange={(x) => setV({ ...v, shared: x })} label="Rendez-vous commun (dans l'agenda de chacun)" /></div>
       <Field label="Attribué à"><Select value={v.assigneeId} onChange={set("assigneeId")}><option value="">—</option>{users.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}</Select></Field>
       <Field label="Lieu"><Input value={v.location} onChange={set("location")} /></Field>
       <Field label="Invité"><Select value={v.contactId} onChange={set("contactId")}><option value="">—</option>{contacts.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>

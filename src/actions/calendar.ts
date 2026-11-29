@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { parisToUtc, utcToParis } from "@/lib/dates";
 import { EVENT_TYPE } from "@/lib/labels";
+import { weeklyRule } from "@/lib/recurrence";
 
 const blank = (v: unknown) => (v === "" ? null : v);
 const EventInput = z.object({
@@ -23,6 +24,8 @@ const EventInput = z.object({
   taskId: z.preprocess(blank, z.uuid().nullable().optional()),
   location: z.preprocess(blank, z.string().max(300).nullable().optional()),
   notes: z.preprocess(blank, z.string().max(10000).nullable().optional()),
+  repeat: z.enum(["none", "weekly"]).default("none"),
+  shared: z.boolean().default(false),
 });
 export type EventInputT = z.input<typeof EventInput>;
 
@@ -37,18 +40,19 @@ export async function saveEvent(id: string | null, input: EventInputT) {
   return run(async () => {
     const u = await assertPermission("calendrier.modifier");
     const v = EventInput.parse(input);
-    const { day, start, end, ...rest } = v; void day; void start; void end;
+    const { day, start, end, repeat, ...rest } = v; void day; void start; void end;
     const t = times(v);
+    const rrule = repeat === "weekly" ? weeklyRule(new Date(v.day + "T12:00:00Z").getUTCDay()) : null;
     let evId = id;
     if (id) {
       const [before] = await db.select().from(s.events).where(eq(s.events.id, id));
       if (!before) userError("Événement introuvable");
-      await db.update(s.events).set({ ...rest, ...t, updatedAt: new Date() }).where(eq(s.events.id, id));
+      await db.update(s.events).set({ ...rest, ...t, rrule, updatedAt: new Date() }).where(eq(s.events.id, id));
       if (v.assigneeId && v.assigneeId !== before.assigneeId) await notify({ userIds: [v.assigneeId], type: "calendrier", title: `${u.name} vous a attribué : ${v.title}`, link: `/calendrier?evenement=${id}`, actorId: u.id });
       // Un tournage déplacé met à jour la fiche épisode
       if (before.automationKey?.endsWith(":tournage") && before.episodeId) await db.update(s.episodes).set({ shootDate: t.startsAt, shootLocation: v.location ?? null }).where(eq(s.episodes.id, before.episodeId));
     } else {
-      const [ev] = await db.insert(s.events).values({ ...rest, ...t, createdBy: u.id }).returning();
+      const [ev] = await db.insert(s.events).values({ ...rest, ...t, rrule, createdBy: u.id }).returning();
       evId = ev.id;
       if (v.assigneeId) await notify({ userIds: [v.assigneeId], type: "calendrier", title: `${u.name} a planifié : ${v.title}`, body: EVENT_TYPE[v.type], link: `/calendrier?evenement=${ev.id}`, actorId: u.id });
       if (v.type === "tournage" && v.episodeId) {
@@ -83,5 +87,16 @@ export async function deleteEvent(id: string) {
     const [ev] = await db.delete(s.events).where(eq(s.events.id, id)).returning();
     if (ev) await audit({ userId: u.id, action: "evenement.suppression", entityType: "event", entityId: id, summary: `Événement « ${ev.title} » supprimé` });
     return { ok: true as const, message: "Événement supprimé" };
+  });
+}
+
+/** Marque un événement comme réalisé (ou le rouvre). */
+export async function setEventDone(id: string, done: boolean) {
+  return run(async () => {
+    const u = await assertPermission("calendrier.modifier");
+    const [ev] = await db.update(s.events).set({ done, updatedAt: new Date() }).where(eq(s.events.id, id)).returning();
+    if (!ev) userError("Événement introuvable");
+    await audit({ userId: u.id, action: "evenement.statut", entityType: "event", entityId: id, summary: `« ${ev.title} » ${done ? "réalisé" : "rouvert"}` });
+    return { ok: true as const, message: done ? "Marqué comme réalisé ✓" : "Événement rouvert" };
   });
 }
