@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema as s } from "@/lib/db";
-import { AI_MODEL, isAiConfigured } from "@/lib/ai-config";
+import { AI_MODEL, GEMINI_MODEL, aiProvider, isAiConfigured } from "@/lib/ai-config";
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { notifyAll } from "@/lib/notify";
 
@@ -54,12 +54,33 @@ function extractJSON(text: string) {
   return JSON.parse(text.slice(start, end + 1));
 }
 
+/** Génération via l'API Gemini (clé gratuite) avec recherche Google ; seules les sources réellement consultées sont conservées. */
+async function generateWithGemini(system: string, user: string) {
+  const model = GEMINI_MODEL;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.8, maxOutputTokens: 8192 } }),
+  });
+  const j = await r.json().catch(() => ({})) as { error?: { message?: string; status?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+  if (!r.ok) {
+    if (r.status === 429) throw new Error("Limite gratuite de l'API Gemini atteinte, réessayez plus tard.");
+    if (r.status === 400 || r.status === 403) throw new Error(`Clé Gemini refusée ou requête invalide (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
+    throw new Error(`Erreur de l'API Gemini (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
+  }
+  const cand = j.candidates?.[0];
+  if (!cand || cand.finishReason === "SAFETY") throw new Error("Gemini n'a pas renvoyé de réponse exploitable (aucune idée enregistrée).");
+  if (cand.finishReason === "MAX_TOKENS") throw new Error("Réponse de l'IA tronquée (aucune idée enregistrée).");
+  const text = (cand.content?.parts ?? []).map((p) => p.text ?? "").join("\n");
+  const domains = (cand.groundingMetadata?.groundingChunks ?? []).map((c) => (c.web?.title ?? "").toLowerCase()).filter(Boolean);
+  return { text, model, domains };
+}
+
 export type GenerationResult = { status: "succes" | "deja_fait" | "non_configure" | "erreur"; message: string };
 
 /** Génère les deux idées du jour. Ne prétend jamais avoir généré si ce n'est pas le cas. */
 export async function generateDailyIdeas(triggeredBy: string | null): Promise<GenerationResult> {
   const day = todayISO();
-  if (!isAiConfigured()) return { status: "non_configure", message: "Aucune clé d'API IA configurée (ANTHROPIC_API_KEY)." };
+  if (!isAiConfigured()) return { status: "non_configure", message: "Aucune clé d'API IA configurée (GEMINI_API_KEY ou ANTHROPIC_API_KEY)." };
   const existing = await db.select({ id: s.ideas.id }).from(s.ideas).where(eq(s.ideas.day, day));
   if (existing.length >= 2) return { status: "deja_fait", message: "Les deux idées du jour existent déjà." };
   const [running] = await db.select().from(s.ideaRuns).where(and(eq(s.ideaRuns.day, day), eq(s.ideaRuns.status, "en_cours"), gte(s.ideaRuns.createdAt, new Date(Date.now() - 10 * 60_000))));
@@ -77,41 +98,49 @@ Déjà dans le CRM :\n${crm.map((c) => `- ${c.f} ${c.l}${c.p ? ` (${c.p})` : ""}
 Idées déposées manuellement par l'équipe (s'en inspirer, les prolonger ou les croiser, sans les recopier) :\n${manualTxt || "- (aucune)"}
 Propose les deux idées du jour.`;
 
-    const client = new Anthropic();
-    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: user }];
-    let final: Anthropic.Beta.BetaMessage | null = null;
-    for (let i = 0; i < 4; i++) {
-      const stream = client.beta.messages.stream({
-        model: AI_MODEL,
-        max_tokens: 64000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort: "medium" },
-        system: SYSTEM,
-        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FR", city: "Paris", timezone: "Europe/Paris" } }],
-        messages,
-      });
-      final = await stream.finalMessage();
-      if (final.stop_reason !== "pause_turn") break;
-      messages.push({ role: "assistant", content: final.content });
-    }
-    if (!final) throw new Error("Aucune réponse de l'IA.");
-    if (final.stop_reason === "refusal") throw new Error("L'IA a refusé la demande (aucune idée enregistrée).");
-    if (final.stop_reason === "max_tokens") throw new Error("Réponse de l'IA tronquée (aucune idée enregistrée).");
-    const text = final.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
-    const parsed = IdeaSchema.parse(extractJSON(text));
-    // Ne conserve que les sources réellement renvoyées par la recherche web de cette réponse
-    const seen = new Set<string>();
-    for (const b of final.content) {
-      if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) if ("url" in r) seen.add(r.url);
-      if (b.type === "text" && b.citations) for (const c of b.citations) if ("url" in c && typeof c.url === "string") seen.add(c.url);
+    let parsed: z.infer<typeof IdeaSchema>; let usedModel = ""; let sourceOk: (url: string) => boolean;
+    if (aiProvider() === "gemini") {
+      const g = await generateWithGemini(SYSTEM, user);
+      parsed = IdeaSchema.parse(extractJSON(g.text)); usedModel = g.model;
+      sourceOk = (url) => { try { const h = new URL(url).hostname.replace(/^www\./, "").toLowerCase(); return g.domains.some((d) => h === d || h.endsWith("." + d)); } catch { return false; } };
+    } else {
+      const client = new Anthropic();
+      const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: user }];
+      let final: Anthropic.Beta.BetaMessage | null = null;
+      for (let i = 0; i < 4; i++) {
+        const stream = client.beta.messages.stream({
+          model: AI_MODEL,
+          max_tokens: 64000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          output_config: { effort: "medium" },
+          system: SYSTEM,
+          tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 6, user_location: { type: "approximate", country: "FR", city: "Paris", timezone: "Europe/Paris" } }],
+          messages,
+        });
+        final = await stream.finalMessage();
+        if (final.stop_reason !== "pause_turn") break;
+        messages.push({ role: "assistant", content: final.content });
+      }
+      if (!final) throw new Error("Aucune réponse de l'IA.");
+      if (final.stop_reason === "refusal") throw new Error("L'IA a refusé la demande (aucune idée enregistrée).");
+      if (final.stop_reason === "max_tokens") throw new Error("Réponse de l'IA tronquée (aucune idée enregistrée).");
+      const text = final.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
+      parsed = IdeaSchema.parse(extractJSON(text));
+      // Ne conserve que les sources réellement renvoyées par la recherche web de cette réponse
+      const seen = new Set<string>();
+      for (const b of final.content) {
+        if (b.type === "web_search_tool_result" && Array.isArray(b.content)) for (const r of b.content) if ("url" in r) seen.add(r.url);
+        if (b.type === "text" && b.citations) for (const c of b.citations) if ("url" in c && typeof c.url === "string") seen.add(c.url);
+      }
+      usedModel = final!.model; sourceOk = (url) => seen.has(url);
     }
     const toInsert = parsed.ideas.slice(0, 2 - existing.length).map((x) => ({
       day, title: x.title, category: x.category, description: x.description, relevance: x.relevance, interest: x.interest, actions: x.actions,
-      sources: x.sources.filter((src) => seen.has(src.url)), model: final!.model,
+      sources: x.sources.filter((src) => sourceOk(src.url)), model: usedModel,
     }));
     await db.insert(s.ideas).values(toInsert);
-    await db.update(s.ideaRuns).set({ status: "succes", message: `${toInsert.length} idée(s) générée(s) par ${final.model}` }).where(eq(s.ideaRuns.id, runRow.id));
+    await db.update(s.ideaRuns).set({ status: "succes", message: `${toInsert.length} idée(s) générée(s) par ${usedModel}` }).where(eq(s.ideaRuns.id, runRow.id));
     await notifyAll({ type: "idee", title: "Les idées du jour sont arrivées", body: toInsert.map((x) => x.title).join(" · "), link: "/idees", includeActor: true, dedupeKey: `idees:${day}` });
     return { status: "succes", message: `${toInsert.length} idée(s) générée(s)` };
   } catch (e) {

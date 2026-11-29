@@ -1,3 +1,11 @@
 import "server-only";
-export function isAiConfigured() { return Boolean(process.env.ANTHROPIC_API_KEY); }
-export const AI_MODEL = process.env.AI_MODEL || "claude-opus-5-5";
+/** Fournisseur d'IA : Anthropic si ANTHROPIC_API_KEY est présente, sinon Gemini (clé gratuite) si GEMINI_API_KEY est présente. */
+export type AiProvider = "anthropic" | "gemini";
+export function aiProvider(): AiProvider | null {
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.GEMINI_API_KEY) return "gemini";
+  return null;
+}
+export function isAiConfigured() { return aiProvider() !== null; }
+export const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+export const AI_MODEL = aiProvider() === "gemini" ? GEMINI_MODEL : process.env.AI_MODEL || "claude-opus-5-5";

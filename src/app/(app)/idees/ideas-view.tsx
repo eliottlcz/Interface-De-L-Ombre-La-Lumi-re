@@ -27,7 +27,7 @@ export function IdeasView({ ideas, lastRun, configured, model, today, focus, use
       {!configured ? (
         <Card className="mb-6 border-gold/40 p-5">
           <div className="mb-1 font-semibold">Configuration manquante</div>
-          <p className="text-sm text-soft">Aucune clé d&apos;API IA n&apos;est configurée sur le serveur (variable <code className="text-gold">ANTHROPIC_API_KEY</code>). Aucune idée n&apos;est générée tant qu&apos;elle n&apos;est pas ajoutée — rien n&apos;est simulé.</p>
+          <p className="text-sm text-soft">Aucune clé d&apos;API IA n&apos;est configurée sur le serveur (variable <code className="text-gold">GEMINI_API_KEY</code> gratuite, ou <code className="text-gold">ANTHROPIC_API_KEY</code>). Aucune idée n&apos;est générée tant qu&apos;elle n&apos;est pas ajoutée — rien n&apos;est simulé.</p>
         </Card>
       ) : (
         <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">

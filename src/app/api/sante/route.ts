@@ -27,6 +27,6 @@ export async function GET() {
     total_ms: Date.now() - t0,
     ...checks,
     configuration_requise: { ...requis, VAULT_MASTER_KEY_valide: cle },
-    configuration_facultative: presentes(["ANTHROPIC_API_KEY", "RESEND_API_KEY", "GOOGLE_CLIENT_ID", "META_APP_ID", "TIKTOK_CLIENT_KEY"]),
+    configuration_facultative: presentes(["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "RESEND_API_KEY", "GOOGLE_CLIENT_ID", "META_APP_ID", "TIKTOK_CLIENT_KEY"]),
   }, { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 }
