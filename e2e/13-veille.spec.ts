@@ -129,7 +129,7 @@ test("ajout manuel : événement créé, doublon refusé, modification, suppress
   await page.getByRole("button", { name: "Ajouter un événement" }).click();
   const d = dialog(page);
   await d.getByLabel(/Nom de l'événement/).fill("Vernissage indépendant (test)");
-  await d.getByLabel("Date", { exact: true }).fill(plusDays(4));
+  await d.getByLabel(/^Date \*$/).fill(plusDays(4));
   await d.getByLabel("Lieu précis").fill("Galerie de la Butte");
   await d.getByLabel("Personnalités attendues (une par ligne : Nom — fonction)").fill("Léa Dubois — photographe");
   await d.getByRole("button", { name: "Enregistrer" }).click();
@@ -140,7 +140,7 @@ test("ajout manuel : événement créé, doublon refusé, modification, suppress
   await page.getByRole("button", { name: "Ajouter un événement" }).click();
   const d2 = dialog(page);
   await d2.getByLabel(/Nom de l'événement/).fill("Vernissage indépendant (test)");
-  await d2.getByLabel("Date", { exact: true }).fill(plusDays(4));
+  await d2.getByLabel(/^Date \*$/).fill(plusDays(4));
   await d2.getByRole("button", { name: "Enregistrer" }).click();
   await expect(page.locator("[aria-live=polite]")).toContainText(/existe déjà/);
   expect((await one(`select count(*)::int n from watch_events where title = 'Vernissage indépendant (test)'`)).n).toBe(1);
