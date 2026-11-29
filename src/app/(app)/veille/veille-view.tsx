@@ -108,7 +108,12 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
           <span>{lastSuccessAt ? `Dernière recherche réussie : ${timeAgo(lastSuccessAt)}` : "Aucune recherche réussie pour l'instant"}</span>
         </p>
       )}
-      {errors.length > 0 && <Card className="mb-5 border-alert/40 p-4"><div className="text-sm text-alert">Dernières erreurs de recherche :</div><ul className="mt-1 list-disc pl-5 text-xs text-soft">{errors.map((r) => <li key={r.id}>{r.job} · {timeAgo(r.at)} · {r.message}</li>)}</ul></Card>}
+      {runs.length > 0 && (
+        <details className="mb-5 rounded-xl border border-line bg-panel p-4" data-testid="veille-journal">
+          <summary className="cursor-pointer text-sm text-soft">Journal des recherches ({runs.length} dernières){errors.length > 0 && <span className="ml-2 text-alert">· {errors.length} erreur(s) récente(s)</span>}</summary>
+          <ul className="mt-3 flex flex-col gap-1.5 text-xs">{runs.map((r) => <li key={r.id} className="flex flex-wrap gap-x-2"><Badge tone={r.status === "succes" ? "ok" : r.status === "erreur" ? "alert" : "muted"}>{r.status === "succes" ? "OK" : r.status === "erreur" ? "Erreur" : "En cours"}</Badge><span className="text-soft">{r.job}</span><span className="text-muted">{timeAgo(r.at)}</span><span className="basis-full text-muted">{r.message}</span></li>)}</ul>
+        </details>
+      )}
 
       <section aria-labelledby="top5" className="mb-6">
         <h2 id="top5" className="display mb-3 flex items-center gap-2 text-lg"><Star className="size-5 text-gold" />Les 5 événements à ne pas manquer</h2>
