@@ -17,10 +17,10 @@ export type FeedEvent = {
 const CATS: [WatchCategory, RegExp][] = [
   ["festival", /festival/],
   ["cinema", /cinema|film|projection|court.?metrage|avant.?premiere|documentaire|audiovisuel|serie/],
-  ["musique", /concert|musique|musical|showcase|\bdj\b|jazz|rap|electro|chanson|rock|orchestre|chorale|techno/],
+  ["musique", /concert|musique|musical|showcase|\bdj\b|jazz|\brap\b|electro|chanson|\brock\b|orchestre|chorale|techno/],
   ["spectacle", /danse|theatre|spectacle|performance|cirque|opera|humour|marionnette|comedie/],
   ["economie", /conference|rencontre|debat|masterclass|salon|forum|colloque|table.?ronde|entrepreneur|innovation|numerique|media|metier/],
-  ["culture", /exposition|vernissage|photograph|\bart\b|artiste|mode|design|musee|galerie|litterature|lecture|bibliotheque|patrimoine|creation|architecture/],
+  ["culture", /exposition|vernissage|photograph|\bart\b|artiste|\bmode\b|design|musee|galerie|litterature|lecture|bibliotheque|patrimoine|creation|architecture/],
 ];
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const stripHtml = (s: string) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
