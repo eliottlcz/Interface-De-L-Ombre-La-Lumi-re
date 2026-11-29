@@ -194,8 +194,8 @@ export type BatchOptions = { trigger: "cron" | "manuel"; maxJobs?: number; deadl
 export async function runVeilleBatch(o: BatchOptions) {
   const started = Date.now(); const deadline = o.deadlineMs ?? 240_000; const today = todayISO();
   const ai = o.ai ?? ((sys, usr) => askWithSearch(sys, usr));
-  if (!o.ai && !isAiConfigured()) return { status: "non_configure" as const, message: "Aucune clé d'API IA configurée (ANTHROPIC_API_KEY ou GEMINI_API_KEY) : la recherche automatique est en attente.", archived: 0, jobs: [] as string[], added: 0, updated: 0, errors: [] as string[], changes: [] as string[] };
-  const archived = await archivePast(today);
+  const archived = await archivePast(today); // l'archivage des événements passés ne dépend pas de l'IA
+  if (!o.ai && !isAiConfigured()) return { status: "non_configure" as const, message: "Aucune clé d'API IA configurée (ANTHROPIC_API_KEY ou GEMINI_API_KEY) : la recherche automatique est en attente.", archived, jobs: [] as string[], added: 0, updated: 0, errors: [] as string[], changes: [] as string[] };
   const total = WATCH_JOBS.length; const max = Math.min(o.maxJobs ?? total, total); const par = o.parallel ?? 4;
   let idx = await getCursor() % total; let done = 0;
   const jobs: string[] = []; const errors: string[] = []; const changes: string[] = []; let added = 0, updated = 0;
