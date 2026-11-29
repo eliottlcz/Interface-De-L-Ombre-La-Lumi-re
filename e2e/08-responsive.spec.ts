@@ -192,7 +192,7 @@ test.describe("iPhone : mêmes fonctionnalités", () => {
     const day = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }).format(new Date());
     await expect(page.locator("div.md\\:hidden .eyebrow").first()).toHaveText(new RegExp(day, "i")); // l'agenda s'ouvre sur le jour courant
     await page.locator("div.md\\:hidden").getByRole("button", { name: "+ Ajouter" }).click();
-    await expect(dialog(page).getByText("Planifier")).toBeVisible();
+    await expect(dialog(page).getByText("Planifier", { exact: true })).toBeVisible();
     const title = "Rendez-vous mobile " + Date.now();
     await dialog(page).getByLabel("Titre").fill(title);
     await dialog(page).getByRole("button", { name: "Enregistrer" }).scrollIntoViewIfNeeded();

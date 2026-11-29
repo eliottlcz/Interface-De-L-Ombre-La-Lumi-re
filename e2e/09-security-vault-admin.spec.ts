@@ -155,7 +155,7 @@ test("cookies de session : HttpOnly, SameSite, jeton haché en base ; action ser
   expect(hashes).not.toContain(c.value); expect(hashes.every((h: string) => /^[0-9a-f]{64}$/.test(h))).toBe(true); // seul le hachage est stocké
   // une page d'un autre site ne peut pas déclencher une action avec la session de l'utilisateur
   await page.goto("/missions");
-  const t = await captureAction(page, async () => { await page.getByRole("tab", { name: /communes/i }).click().catch(() => {}); await page.getByRole("button", { name: /nouvelle tâche/i }).first().click(); await dialog(page).getByLabel("Titre").fill("Tâche d'origine"); await submit(page, "[role=dialog] form button[type=submit]"); });
+  const t = await captureAction(page, async () => { await page.getByRole("tab", { name: /commun/i }).click().catch(() => {}); await page.getByRole("button", { name: /nouvelle tâche/i }).first().click(); await dialog(page).getByLabel("Titre").fill("Tâche d'origine"); await submit(page, "[role=dialog] form button[type=submit]"); });
   const forged = await page.request.post(t.url, { headers: { "next-action": t.id, "content-type": "text/plain;charset=UTF-8", origin: "https://site-malveillant.example" }, data: t.body.replace("Tâche d'origine", "Tâche CSRF") });
   expect((await one(`select count(*)::int as n from tasks where title = 'Tâche CSRF'`)).n).toBe(0);
   expect(forged.status()).not.toBe(200); // refusée : origine non autorisée

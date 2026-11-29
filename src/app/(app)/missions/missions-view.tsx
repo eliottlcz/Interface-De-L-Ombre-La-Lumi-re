@@ -102,7 +102,7 @@ export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes
                   <Input value={newProject} onChange={(e) => setNewProject(e.target.value)} placeholder="Intitulé du projet" aria-label="Intitulé du projet commun" required className="h-9 w-64" />
                   <Button type="submit" variant="gold" size="sm">Créer</Button><Button type="button" size="sm" variant="ghost" onClick={() => setNewProject(null)}>Annuler</Button></form>)}</div>
           {projects.length === 0 ? <p className="text-sm text-muted">Aucun projet commun pour l&apos;instant.</p>
-            : <div className="grid gap-3 lg:grid-cols-2">{projects.map((p) => <ProjectCard key={p.id} p={p} steps={tasks.filter((t) => t.parentId === p.id)} users={users} canEdit={canEdit} onOpen={openTask} />)}</div>}
+            : <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{projects.map((p) => <ProjectCard key={p.id} p={p} steps={tasks.filter((t) => t.parentId === p.id)} users={users} canEdit={canEdit} onOpen={openTask} />)}</div>}
         </section>
       )}
       <div className="my-5 flex flex-wrap items-center gap-2">

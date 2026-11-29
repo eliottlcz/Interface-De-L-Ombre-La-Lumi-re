@@ -101,7 +101,8 @@ test("réponse reçue ; déplacement entre catégories (liste puis Kanban glisse
   await eliott.page.mouse.move(a!.x + 50, a!.y + 25, { steps: 4 });
   await eliott.page.mouse.move(b!.x + b!.width / 2, b!.y + 110, { steps: 12 });
   await eliott.page.mouse.up();
-  await expect.poll(async () => (await row(`select category from contacts where id = '${c.id}'`))[0].category, { timeout: 15_000 }).toBe("mail_envoye");
+  // (la fiche peut repasser aussitôt en « relance » si sa date de relance est échue : on vérifie le déplacement lui-même)
+  await expect.poll(async () => (await row(`select count(*)::int n from contact_interactions where contact_id = '${c.id}' and type = 'changement_statut' and subject like '% → Contact envoyé'`))[0].n, { timeout: 15_000 }).toBeGreaterThan(0);
   await expect(eliott.page).toHaveURL(/\/crm\?/); // le glissement n'a pas ouvert la fiche
   // un simple clic, lui, ouvre la fiche
   await eliott.page.locator("a", { hasText: N }).first().click();

@@ -7,7 +7,7 @@ test("Arthur : menu limité, rubriques autorisées accessibles", async ({ browse
   const { ctx, page } = await session(browser, "arthur");
   const nav = page.locator("aside");
   for (const l of ["Vue d'ensemble", "Statistiques", "Invités & CRM", "Production", "Calendrier éditorial", "Mes missions", "Idées du jour", "Ressources", "Google Drive", "Checklists", "Contenus", "À ne pas oublier", "Paramètres"])
-    await expect(nav.getByRole("link", { name: l, exact: true }), l).toBeVisible();
+    await expect(nav.getByRole("link", { name: l === "À ne pas oublier" ? /^À ne pas oublier/ : l, exact: l !== "À ne pas oublier" }), l).toBeVisible();
   await expect(nav.getByRole("link", { name: "Finances", exact: true })).toHaveCount(0);
   for (const p of ["/statistiques", "/crm", "/production", "/calendrier", "/missions", "/idees", "/ressources", "/drive", "/checklists", "/contenus", "/a-ne-pas-oublier", "/activite"]) {
     const r = await page.goto(p);
