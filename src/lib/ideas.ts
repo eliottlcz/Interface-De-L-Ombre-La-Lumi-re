@@ -54,14 +54,32 @@ function extractJSON(text: string) {
   return JSON.parse(text.slice(start, end + 1));
 }
 
+/** Modèle Gemini à utiliser : GEMINI_MODEL, sinon le défaut ; s'il n'existe plus, le plus récent modèle « flash » proposé par l'API. */
+async function listGeminiModel(): Promise<string | null> {
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": process.env.GEMINI_API_KEY! } });
+  if (!r.ok) return null;
+  const j = await r.json() as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+  const ok = (j.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent") && /flash/i.test(m.name) && !/(lite|image|tts|live|audio|thinking|exp|preview|latest)/i.test(m.name)).map((m) => m.name.replace(/^models\//, ""));
+  const ver = (n: string) => Number((/(\d+(?:\.\d+)?)/.exec(n) ?? [])[1] ?? 0);
+  return ok.sort((a, b) => ver(b) - ver(a))[0] ?? null;
+}
+
 /** Génération via l'API Gemini (clé gratuite) avec recherche Google ; seules les sources réellement consultées sont conservées. */
 async function generateWithGemini(system: string, user: string) {
-  const model = GEMINI_MODEL;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.8, maxOutputTokens: 8192 } }),
-  });
-  const j = await r.json().catch(() => ({})) as { error?: { message?: string; status?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+  type Res = { error?: { message?: string; status?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+  const call = async (model: string) => {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.8, maxOutputTokens: 8192 } }),
+    });
+    return { r, j: (await r.json().catch(() => ({}))) as Res };
+  };
+  let model = GEMINI_MODEL;
+  let { r, j } = await call(model);
+  if (r.status === 404) { // modèle retiré : on prend le plus récent modèle « flash » disponible
+    const alt = await listGeminiModel();
+    if (alt && alt !== model) { model = alt; ({ r, j } = await call(model)); }
+  }
   if (!r.ok) {
     if (r.status === 429) throw new Error("Limite gratuite de l'API Gemini atteinte, réessayez plus tard.");
     if (r.status === 400 || r.status === 403) throw new Error(`Clé Gemini refusée ou requête invalide (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
