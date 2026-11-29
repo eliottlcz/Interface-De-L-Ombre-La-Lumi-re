@@ -50,6 +50,13 @@
       "when": 1795830000000,
       "tag": "0006_mise_a_jour_complete",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795916400000,
+      "tag": "0007_veille",
+      "breakpoints": true
     }
   ]
 }

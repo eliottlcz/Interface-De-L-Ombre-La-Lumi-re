@@ -541,3 +541,77 @@ export const dataImports = pgTable("data_imports", {
   appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
   report: jsonb("report").$type<Record<string, unknown>>().notNull().default({}),
 });
+
+/* ───────────── Veille & opportunités ───────────── */
+export type WatchSource = { title: string; url: string };
+export type WatchPerson = { name: string; role?: string | null; status: "confirme" | "probable" | "non_confirme"; sourceUrl?: string | null };
+export type WatchScores = { editorial?: number; interview?: number; network?: number; partnership?: number; importance?: number; cost?: number; access?: number; timing?: number };
+
+export const watchEvents = pgTable("watch_events", {
+  id: id(),
+  scope: varchar("scope", { length: 10 }).notNull().$type<"paris" | "europe">(),
+  title: varchar("title", { length: 300 }).notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 40 }).notNull().default("autre"),
+  startsOn: date("starts_on").notNull(),
+  startsTime: varchar("starts_time", { length: 5 }),
+  endsOn: date("ends_on"),
+  venue: varchar("venue", { length: 300 }),
+  city: varchar("city", { length: 120 }),
+  country: varchar("country", { length: 80 }),
+  priceText: varchar("price_text", { length: 200 }),
+  isFree: boolean("is_free"),
+  accessConditions: text("access_conditions"),
+  registrationRequired: boolean("registration_required"),
+  registrationDeadline: date("registration_deadline"),
+  websiteUrl: text("website_url"),
+  ticketUrl: text("ticket_url"),
+  sources: jsonb("sources").$type<WatchSource[]>().notNull().default([]),
+  people: jsonb("people").$type<WatchPerson[]>().notNull().default([]),
+  editorialInterest: text("editorial_interest"),
+  interviewOpportunities: text("interview_opportunities"),
+  networkingPotential: text("networking_potential"),
+  partnershipPotential: text("partnership_potential"),
+  scores: jsonb("scores").$type<WatchScores>().notNull().default({}),
+  priority: smallint("priority"),
+  priorityReason: text("priority_reason"),
+  recommendation: text("recommendation"),
+  opportunityTypes: text("opportunity_types").array().notNull().default(sql`'{}'`),
+  status: varchar("status", { length: 10 }).notNull().default("actif").$type<"actif" | "annule" | "reporte" | "archive">(),
+  statusNote: text("status_note"),
+  dedupeKey: varchar("dedupe_key", { length: 400 }).notNull(),
+  origin: varchar("origin", { length: 10 }).notNull().default("ia").$type<"ia" | "manuel">(),
+  linkOk: boolean("link_ok"),
+  linkCheckedAt: timestamp("link_checked_at", { withTimezone: true }),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull().defaultNow(),
+  favorite: boolean("favorite").notNull().default(false),
+  workflow: varchar("workflow", { length: 20 }).$type<"a_contacter" | "a_organiser" | "participation" | "participe" | null>(),
+  attendees: varchar("attendees", { length: 10 }).$type<"eliott" | "arthur" | "both" | null>(),
+  notes: text("notes"),
+  calendarEventId: uuid("calendar_event_id").references(() => events.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex("watch_events_dedupe_unique").on(t.dedupeKey), index("watch_events_date_idx").on(t.startsOn)]);
+
+export const watchLinks = pgTable("watch_links", {
+  eventId: uuid("event_id").notNull().references(() => watchEvents.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 20 }).notNull().$type<"tache" | "contact_rencontre" | "opportunite_crm">(),
+  refId: uuid("ref_id").notNull(),
+  label: varchar("label", { length: 300 }),
+  createdAt: createdAt(),
+}, (t) => [index("watch_links_event_idx").on(t.eventId)]);
+
+export const watchRuns = pgTable("watch_runs", {
+  id: id(),
+  jobKey: varchar("job_key", { length: 60 }).notNull(),
+  trigger: varchar("trigger", { length: 10 }).notNull().default("cron"),
+  status: varchar("status", { length: 20 }).notNull(),
+  message: text("message"),
+  found: integer("found").notNull().default(0),
+  added: integer("added").notNull().default(0),
+  updated: integer("updated").notNull().default(0),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});

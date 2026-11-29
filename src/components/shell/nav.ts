@@ -8,6 +8,7 @@ export const NAV: NavItem[] = [
   { href: "/calendrier", label: "Calendrier éditorial", icon: "CalendarDays", perm: "calendrier.voir" },
   { href: "/missions", label: "Mes missions", icon: "ListChecks", perm: "taches.voir" },
   { href: "/idees", label: "Idées du jour", icon: "Lightbulb", perm: "idees.voir" },
+  { href: "/veille", label: "Veille & opportunités", icon: "Radar", perm: "idees.voir" },
   { href: "/ressources", label: "Ressources", icon: "FolderOpen", perm: "ressources.voir" },
   { href: "/miniatures", label: "Miniatures", icon: "ImagePlus", perm: "ressources.voir" },
   { href: "/drive", label: "Google Drive", icon: "HardDrive", perm: "production.voir" },
