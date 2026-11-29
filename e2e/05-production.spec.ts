@@ -114,7 +114,7 @@ test("autorisations : jamais « reçu » ni « validé » sans preuve (base de d
 
   await arthur.page.goto("/crm/autorisations");
   await expect(arthur.page.getByText(/manquants/i).first()).toBeVisible();
-  const rowFor = (p: Page, t: string) => p.locator("div.rounded-xl.bg-night", { hasText: t }).last();
+  const rowFor = (p: Page, t: string) => p.locator("div.rounded-xl.bg-night", { hasText: t }).filter({ hasText: "Léa Martin" }).last();
   await expect(rowFor(arthur.page, "Autorisation de droit à l'image")).toContainText(/non considéré comme signé/i);
   await expect(rowFor(arthur.page, "Autorisation de droit à l'image").getByRole("button", { name: "Valider" })).toHaveCount(0); // pas de « Valider » sans preuve
   await rowFor(arthur.page, "Autorisation de droit à l'image").locator("input[type=file]").setInputFiles({ name: "droit-image-lea.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 signé") });

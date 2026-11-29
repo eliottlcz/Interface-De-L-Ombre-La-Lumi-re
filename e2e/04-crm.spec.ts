@@ -130,7 +130,7 @@ test("recherche et filtres : texte, responsable, priorité ; archivage/restaurat
   await expect(page.getByText(/contact archivé/i)).toBeVisible();
   await page.goto("/crm?categorie=tous");
   await expect(page.getByRole("cell", { name: "Yanis Benali" })).toHaveCount(0);
-  await page.goto("/crm?categorie=archives");
+  await page.goto("/crm?statut=archives");
   await expect(page.getByRole("cell", { name: "Yanis Benali" })).toBeVisible();
   await ctx.close();
 });

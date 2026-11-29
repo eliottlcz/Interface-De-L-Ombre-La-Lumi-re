@@ -107,11 +107,13 @@ test("vues Kanban (glisser-déposer) et calendrier", async ({ browser }) => {
   const card = taskCard(page, t1);
   await expect(card).toBeVisible();
   const colEnCours = page.locator("section", { has: page.getByText("En cours", { exact: true }) });
+  await card.scrollIntoViewIfNeeded();
   const from = await card.boundingBox(); const to = await colEnCours.boundingBox();
+  const vh = page.viewportSize()!.height;
   await page.mouse.move(from!.x + 40, from!.y + 20);
   await page.mouse.down();
   await page.mouse.move(from!.x + 60, from!.y + 30, { steps: 4 });
-  await page.mouse.move(to!.x + to!.width / 2, to!.y + 120, { steps: 12 });
+  await page.mouse.move(to!.x + to!.width / 2, Math.min(to!.y + 120, vh - 30), { steps: 12 });
   await page.mouse.up();
   await expect.poll(async () => { const db = sql(); const [r] = await db`select status from tasks where title = ${t1}`; await db.end(); return r.status; }, { timeout: 15_000 }).toBe("en_cours");
   await page.goto("/missions?espace=communes&vue=calendrier");

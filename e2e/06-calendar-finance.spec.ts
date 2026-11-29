@@ -136,7 +136,7 @@ async function addTx(page: Page, kind: "Dépense" | "Recette", v: { montant: str
   await d.getByPlaceholder("0,00").fill(v.montant);
   if (v.cat) await d.getByLabel("Catégorie").selectOption({ label: v.cat });
   await d.getByLabel("Description").fill(v.desc);
-  if (v.ep) await d.getByLabel("Épisode associé").selectOption({ label: v.ep });
+  if (v.ep) await d.getByLabel("Projet (épisode)").selectOption({ label: v.ep });
   if (v.statut) await d.getByLabel("Statut").selectOption(v.statut);
   if (v.echeance) await d.getByLabel("Échéance").fill(v.echeance);
   await submit(page, "[role=dialog] form button[type=submit]");
