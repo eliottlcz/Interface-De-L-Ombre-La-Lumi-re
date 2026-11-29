@@ -41,15 +41,49 @@ async function getJSON<T>(url: string, init?: RequestInit): Promise<T> {
 const isoDurationSeconds = (d: string) => { const m = d.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/); return m ? (+(m[1] ?? 0)) * 3600 + (+(m[2] ?? 0)) * 60 + (+(m[3] ?? 0)) : 0; };
 
 /* ───────── YouTube (Data API v3 + Analytics API v2) ───────── */
+/** Mode public : clé d'API + identifiant ou @pseudo de chaîne. Lit les statistiques publiques (abonnés, vues, vidéos) sans OAuth. */
+export const youtubeKeyConfigured = () => Boolean(process.env.YOUTUBE_API_KEY && (process.env.YOUTUBE_CHANNEL_ID || process.env.YOUTUBE_CHANNEL_HANDLE));
+type YtChannel = { id: string; snippet: { title: string }; statistics: { subscriberCount?: string; viewCount: string; videoCount: string }; contentDetails: { relatedPlaylists: { uploads: string } } };
+async function syncYoutubeVideos(c: YtChannel, auth: { headers?: Record<string, string>; key?: string }) {
+  const q = auth.key ? `&key=${auth.key}` : "";
+  const H = auth.headers ? { headers: auth.headers } : undefined;
+  const pl = await getJSON<{ items?: { contentDetails: { videoId: string } }[] }>(`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=${c.contentDetails.relatedPlaylists.uploads}${q}`, H);
+  const ids = (pl.items ?? []).map((i) => i.contentDetails.videoId);
+  if (ids.length) {
+    const vids = await getJSON<{ items: { id: string; snippet: { title: string; publishedAt: string }; contentDetails: { duration: string }; statistics: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(
+      `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}${q}`, H);
+    for (const v of vids.items) {
+      const short = isoDurationSeconds(v.contentDetails.duration) <= 180;
+      await contentStat("youtube", v.id, short ? "short" : "video", { title: v.snippet.title, url: short ? `https://youtube.com/shorts/${v.id}` : `https://youtu.be/${v.id}`, publishedAt: v.snippet.publishedAt,
+        metrics: { vues: Number(v.statistics.viewCount ?? NaN), likes: Number(v.statistics.likeCount ?? NaN), commentaires: Number(v.statistics.commentCount ?? NaN) } });
+    }
+  }
+  return ids.length;
+}
+async function syncYoutubePublic() {
+  const key = process.env.YOUTUBE_API_KEY!;
+  const sel = process.env.YOUTUBE_CHANNEL_ID ? `id=${encodeURIComponent(process.env.YOUTUBE_CHANNEL_ID)}` : `forHandle=${encodeURIComponent(process.env.YOUTUBE_CHANNEL_HANDLE!)}`;
+  const ch = await getJSON<{ items?: YtChannel[] }>(`https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet,contentDetails&${sel}&key=${key}`);
+  const c = ch.items?.[0];
+  if (!c) throw new Error("Chaîne YouTube introuvable avec cet identifiant.");
+  await snap("youtube", "abonnes", c.statistics.subscriberCount ? Number(c.statistics.subscriberCount) : null);
+  await snap("youtube", "vues", Number(c.statistics.viewCount));
+  await snap("youtube", "videos", Number(c.statistics.videoCount));
+  const n = await syncYoutubeVideos(c, { key });
+  return `Chaîne « ${c.snippet.title} » (données publiques) : ${n} vidéo(s) actualisée(s)`;
+}
 const youtube: Connector = {
   id: "youtube", label: "YouTube", envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
   docs: "Google Cloud Console : activer « YouTube Data API v3 » et « YouTube Analytics API », créer un identifiant OAuth (application Web).",
-  isConfigured: googleConfigured,
+  isConfigured: () => googleConfigured() || youtubeKeyConfigured(),
   authUrl: (state, challenge) => googleAuthUrl("youtube", state, challenge),
   exchange: (code, verifier, userId) => googleExchange("youtube", code, verifier, userId),
   async sync() {
     const token = await googleAccessToken("youtube");
-    if (!token) throw new Error("Compte YouTube non connecté ou autorisation expirée.");
+    if (!token) {
+      if (youtubeKeyConfigured()) return syncYoutubePublic();
+      throw new Error("Compte YouTube non connecté ou autorisation expirée.");
+    }
     const H = { headers: { Authorization: `Bearer ${token}` } };
     const ch = await getJSON<{ items?: { id: string; snippet: { title: string }; statistics: { subscriberCount?: string; viewCount: string; videoCount: string }; contentDetails: { relatedPlaylists: { uploads: string } } }[] }>(
       "https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet,contentDetails&mine=true", H);
@@ -65,19 +99,8 @@ const youtube: Connector = {
       const row = a.rows?.[0];
       if (row) { await snap("youtube", "heures_visionnage", Math.round(row[0] / 60)); await snap("youtube", "duree_moyenne_s", row[1]); }
     } catch (e) { await setIntegrationError("youtube", `Analytics indisponible : ${(e as Error).message}`); }
-    // Vidéos (50 dernières)
-    const pl = await getJSON<{ items?: { contentDetails: { videoId: string } }[] }>(`https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=${c.contentDetails.relatedPlaylists.uploads}`, H);
-    const ids = (pl.items ?? []).map((i) => i.contentDetails.videoId);
-    if (ids.length) {
-      const vids = await getJSON<{ items: { id: string; snippet: { title: string; publishedAt: string }; contentDetails: { duration: string }; statistics: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(
-        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&id=${ids.join(",")}`, H);
-      for (const v of vids.items) {
-        const short = isoDurationSeconds(v.contentDetails.duration) <= 180;
-        await contentStat("youtube", v.id, short ? "short" : "video", { title: v.snippet.title, url: short ? `https://youtube.com/shorts/${v.id}` : `https://youtu.be/${v.id}`, publishedAt: v.snippet.publishedAt,
-          metrics: { vues: Number(v.statistics.viewCount ?? NaN), likes: Number(v.statistics.likeCount ?? NaN), commentaires: Number(v.statistics.commentCount ?? NaN) } });
-      }
-    }
-    return `Chaîne « ${c.snippet.title} » : ${ids.length} vidéo(s) actualisée(s)`;
+    const nVideos = await syncYoutubeVideos(c, { headers: H.headers });
+    return `Chaîne « ${c.snippet.title} » : ${nVideos} vidéo(s) actualisée(s)`;
   },
 };
 

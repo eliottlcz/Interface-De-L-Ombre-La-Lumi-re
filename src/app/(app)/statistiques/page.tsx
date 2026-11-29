@@ -4,7 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { db, schema as s } from "@/lib/db";
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { PLATFORM_METRICS, PLATFORMS, type PlatformKey } from "@/lib/labels";
-import { CONNECTORS } from "@/lib/integrations/connectors";
+import { CONNECTORS, youtubeKeyConfigured } from "@/lib/integrations/connectors";
 import { StatsView, type PlatformData } from "./stats-view";
 
 export const metadata = { title: "Statistiques" };
@@ -47,7 +47,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     });
     return {
       key: p, label: PLATFORMS[p],
-      connector: conn ? { configured: conn.isConfigured(), connected: Boolean(row?.accessTokenEnc), account: row?.accountLabel ?? null, lastSync: row?.lastSyncAt?.toISOString() ?? null, lastError: row?.lastError ?? null, envVars: conn.envVars, docs: conn.docs } : null,
+      connector: conn ? { configured: conn.isConfigured(), connected: Boolean(row?.accessTokenEnc) || (p === "youtube" && youtubeKeyConfigured()), account: row?.accountLabel ?? null, lastSync: row?.lastSyncAt?.toISOString() ?? runs.find((r) => r.provider === p && r.status === "succes")?.startedAt.toISOString() ?? null, lastError: row?.lastError ?? null, envVars: conn.envVars, docs: conn.docs } : null,
       lastRun: runs.find((r) => r.provider === p) ? { status: runs.find((r) => r.provider === p)!.status, message: runs.find((r) => r.provider === p)!.message, at: runs.find((r) => r.provider === p)!.startedAt.toISOString() } : null,
       metrics,
       contents: cstats.filter((c) => c.platform === p).map((c) => ({ id: c.id, kind: c.kind, title: c.title, url: c.url, publishedAt: c.publishedAt?.toISOString() ?? null, metrics: c.metrics })),

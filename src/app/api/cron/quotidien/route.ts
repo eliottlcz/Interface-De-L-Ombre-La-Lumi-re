@@ -4,7 +4,7 @@ import { db, schema as s } from "@/lib/db";
 import { safeEqual } from "@/lib/crypto";
 import { runDailyReminders } from "@/lib/automations";
 import { generateDailyIdeas } from "@/lib/ideas";
-import { CONNECTORS, runSync } from "@/lib/integrations/connectors";
+import { CONNECTORS, runSync, youtubeKeyConfigured } from "@/lib/integrations/connectors";
 import { getIntegration } from "@/lib/integrations/store";
 import { audit } from "@/lib/audit";
 
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   try { report.idees = await generateDailyIdeas(null); } catch (e) { report.idees = { erreur: (e as Error).message }; }
   const sync: Record<string, string> = {};
   for (const id of Object.keys(CONNECTORS) as (keyof typeof CONNECTORS)[]) {
-    if (!CONNECTORS[id].isConfigured() || !(await getIntegration(id))?.accessTokenEnc) { sync[id] = "non connecté"; continue; }
+    if (!CONNECTORS[id].isConfigured() || !((await getIntegration(id))?.accessTokenEnc || (id === "youtube" && youtubeKeyConfigured()))) { sync[id] = "non connecté"; continue; }
     const r = await runSync(id); sync[id] = r.ok ? r.message : `erreur : ${r.error}`;
   }
   report.synchronisation = sync;
