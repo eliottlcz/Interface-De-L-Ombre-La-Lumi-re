@@ -39,13 +39,28 @@ async function viaAnthropic(system: string, user: string, maxUses: number): Prom
   return { text, model: final.model, consulted: [...urls], sourceOk: (u) => urls.has(u) || sameSite(hosts)(u) };
 }
 
+/** Plus récent modèle « flash » proposé par l'API (utilisé si le modèle configuré n'existe plus ou n'est plus offert). */
+export async function listGeminiModel(): Promise<string | null> {
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": process.env.GEMINI_API_KEY! } });
+  if (!r.ok) return null;
+  const j = await r.json() as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+  const ok = (j.models ?? []).filter((m) => m.supportedGenerationMethods?.includes("generateContent") && /flash/i.test(m.name) && !/(lite|image|tts|live|audio|thinking|exp|preview|latest)/i.test(m.name)).map((m) => m.name.replace(/^models\//, ""));
+  const ver = (n: string) => Number((/(\d+(?:\.\d+)?)/.exec(n) ?? [])[1] ?? 0);
+  return ok.sort((a, b) => ver(b) - ver(a))[0] ?? null;
+}
+let geminiModelCache: string | null = null;
+
 async function viaGemini(system: string, user: string): Promise<SearchResult> {
-  const model = GEMINI_MODEL;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const call = (model: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.3, maxOutputTokens: 16000 } }),
   });
-  const j = await r.json().catch(() => ({})) as { error?: { message?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+  type Res = { error?: { message?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
+  let model = geminiModelCache ?? GEMINI_MODEL;
+  let r = await call(model);
+  if (r.status === 404) { const alt = await listGeminiModel(); if (alt && alt !== model) { model = alt; r = await call(model); } }
+  if (r.ok) geminiModelCache = model;
+  const j = await r.json().catch(() => ({})) as Res;
   if (!r.ok) throw new Error(r.status === 429 ? `Limite de l'API Gemini atteinte : ${(j.error?.message ?? "").slice(0, 160)}` : `Erreur de l'API Gemini (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
   const c = j.candidates?.[0];
   if (!c || c.finishReason === "SAFETY") throw new Error("Gemini n'a pas renvoyé de réponse exploitable.");
