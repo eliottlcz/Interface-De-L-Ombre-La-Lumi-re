@@ -1,0 +1,18 @@
+# Accès et informations à fournir (liste unique)
+
+Tout le reste du QG fonctionne sans rien de plus. Seules ces connexions externes attendent un accès.
+Les valeurs secrètes se saisissent dans Vercel → Settings → Environment Variables (jamais dans le code, jamais dans une conversation), puis redéployer.
+
+| # | Nom exact | Fonction débloquée | Pourquoi | Où l'obtenir | Format |
+|---|-----------|--------------------|----------|--------------|--------|
+| 1 | `ANTHROPIC_API_KEY` | « Idées du jour » générées par l'IA | Sans clé, la page indique « configuration manquante » (aucune idée inventée) | console.anthropic.com → API keys | `sk-ant-…` |
+| 2 | `YOUTUBE_API_KEY` + `YOUTUBE_CHANNEL_HANDLE` (ou `YOUTUBE_CHANNEL_ID`) | Statistiques YouTube publiques en direct : abonnés, vues, vidéos, par vidéo (vues, likes, commentaires) | Lecture des chiffres publics sans OAuth | Google Cloud Console → activer « YouTube Data API v3 » → Identifiants → Clé d'API ; le pseudo de la chaîne | clé `AIza…` ; `@pseudo` |
+| 3 | `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` | Google Drive (dossiers d'épisodes, sélecteur de fichiers) et YouTube Analytics (durée de visionnage) | L'erreur « Identifiant Google manquant » vient de l'absence de ces deux valeurs | Google Cloud Console → Identifiants → ID client OAuth (application Web) ; URI de redirection : `https://interface-de-l-ombre-la-lumi-re.vercel.app/api/integrations/callback/google` | deux chaînes |
+| 4 | `META_APP_ID` + `META_APP_SECRET` | Statistiques Instagram (abonnés, portée, interactions, par publication) | L'API Instagram exige une application Meta et un compte Instagram Pro relié à une Page Facebook | developers.facebook.com → créer une application (Facebook Login), permissions `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` | deux chaînes |
+| 5 | `TIKTOK_CLIENT_KEY` + `TIKTOK_CLIENT_SECRET` | Statistiques TikTok (abonnés, vidéos, vues, likes, commentaires, partages) | L'API TikTok exige une application validée par TikTok (Login Kit + Display API) | developers.tiktok.com | deux chaînes |
+| 6 | `RESEND_API_KEY` (facultatif) | E-mails d'invitation et de rappel | Aujourd'hui les liens d'invitation se copient depuis le QG | resend.com | `re_…` |
+| 7 | Dates et montants du tournage de Joanne Bell | Lignes de finance « frais de studio » et « coût Arthur » | Montants non communiqués : ils restent « en attente » (aucun chiffre inventé) | À saisir dans Finances → modifier la ligne | euros, date |
+| 8 | Fichiers de marque non trouvés dans le Drive | Logos animés, polices d'origine, modèles de miniatures | Le Drive ne contient que les logos déjà importés et deux images de miniatures de Joanne Bell | Déposer les fichiers dans le Drive (ou les ajouter dans Ressources → Identité visuelle) | PNG/MP4/OTF/TTF |
+| 9 | Heure du point hebdomadaire | Événement dominical « POINT HEBDOMADAIRE » | Disponibilités non consultables (aucun agenda connecté) | À fixer ensemble ; modifier l'événement | HH:MM |
+
+Mots de passe : changez celui du compte d'Eliott dès que possible (il a été partagé dans une conversation).
