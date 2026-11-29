@@ -580,7 +580,7 @@ export const watchEvents = pgTable("watch_events", {
   status: varchar("status", { length: 10 }).notNull().default("actif").$type<"actif" | "annule" | "reporte" | "archive">(),
   statusNote: text("status_note"),
   dedupeKey: varchar("dedupe_key", { length: 400 }).notNull(),
-  origin: varchar("origin", { length: 10 }).notNull().default("ia").$type<"ia" | "manuel">(),
+  origin: varchar("origin", { length: 10 }).notNull().default("ia").$type<"ia" | "manuel" | "flux">(),
   linkOk: boolean("link_ok"),
   linkCheckedAt: timestamp("link_checked_at", { withTimezone: true }),
   firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),

@@ -83,3 +83,27 @@ describe("recherches planifiées", () => {
   });
   it("extraction JSON tolérante au texte autour", () => { expect(extractJson('Voici : {"events":[]} fin')).toEqual({ events: [] }); expect(() => extractJson("rien")).toThrow(); });
 });
+
+import { parseParisRecord } from "../src/lib/veille-feeds";
+describe("flux officiel de la Ville de Paris", () => {
+  const rec = { title: "Avant-première du film <b>Les Ombres</b>", lead_text: "Projection suivie d'une rencontre avec la réalisatrice.", date_start: "2026-12-05T20:00:00+01:00", date_end: "2026-12-05T22:00:00+01:00",
+    address_name: "Cinéma Le Studio", address_city: "Paris", price_type: "payant", price_detail: "8 € / 5 € tarif réduit", url: "https://quefaire.paris.fr/123", tags: "Cinéma;Rencontre" };
+  it("retient un événement culturel et le décrit sans rien inventer", () => {
+    const e = parseParisRecord(rec, today)!;
+    expect(e.title).toBe("Avant-première du film Les Ombres"); expect(e.category).toBe("cinema");
+    expect(e.startsOn).toBe("2026-12-05"); expect(e.startsTime).toBe("20:00"); expect(e.isFree).toBe(false); expect(e.priceText).toContain("8 €");
+    expect(e.url).toBe("https://quefaire.paris.fr/123"); expect(e.venue).toBe("Cinéma Le Studio");
+  });
+  it("gratuit, gratuit sous conditions et tarif inconnu sont distingués", () => {
+    expect(parseParisRecord({ ...rec, price_type: "gratuit" }, today)!.isFree).toBe(true);
+    const cond = parseParisRecord({ ...rec, price_type: "gratuit sous condition" }, today)!; expect(cond.isFree).toBeNull(); expect(cond.accessConditions).toMatch(/conditions/);
+    expect(parseParisRecord({ ...rec, price_type: undefined, price_detail: undefined }, today)!.isFree).toBeNull();
+  });
+  it("ignore ce qui n'est pas culturel, passé, trop lointain ou trop long", () => {
+    expect(parseParisRecord({ ...rec, title: "Vide-grenier du quartier", tags: "Brocante", lead_text: "Bonnes affaires" }, today)).toBeNull();
+    expect(parseParisRecord({ ...rec, date_start: "2026-11-01T20:00:00+01:00", date_end: "2026-11-02T22:00:00+01:00" }, today)).toBeNull();
+    expect(parseParisRecord({ ...rec, date_start: "2027-03-05T20:00:00+01:00", date_end: "2027-03-05T22:00:00+01:00" }, today)).toBeNull();
+    expect(parseParisRecord({ ...rec, title: "Exposition permanente", date_start: "2026-10-01T10:00:00+01:00", date_end: "2027-09-01T10:00:00+01:00", tags: "Exposition" }, today)).toBeNull();
+    expect(parseParisRecord({ title: "x" }, today)).toBeNull();
+  });
+});

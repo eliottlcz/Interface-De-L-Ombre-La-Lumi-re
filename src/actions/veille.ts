@@ -182,7 +182,7 @@ export async function runVeilleNow() {
     const u = await assertPermission("idees.generer");
     const r = await runVeilleBatch({ trigger: "manuel", maxJobs: 2, deadlineMs: 200_000, parallel: 2, skipMaintenance: true });
     await audit({ userId: u.id, action: "veille.recherche_manuelle", summary: r.message });
-    if (r.status === "non_configure") userError(r.message);
+    if (r.status === "non_configure") { if (!r.feedOk) userError(r.message); return { ok: true as const, message: r.message }; }
     if (r.status === "erreur") userError(`Recherche en échec : ${r.errors[0] ?? "erreur inconnue"}`);
     return { ok: true as const, message: r.message };
   });

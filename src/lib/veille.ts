@@ -6,6 +6,7 @@ import { askWithSearch, type SearchResult } from "@/lib/ai-search";
 import { MEDIA_KIT } from "@/lib/ideas";
 import { notifyAll } from "@/lib/notify";
 import { addDaysISO, todayISO } from "@/lib/dates";
+import { fetchParisFeed, PARIS_FEED_SOURCE } from "@/lib/veille-feeds";
 import { AiResponseSchema, dedupeKey, extractJson, normalizePriority, sameEvent, validateAiEvents, WATCH_JOBS, type AiEvent, type WatchJob } from "@/lib/veille-core";
 
 /** Fonction de recherche injectable : en production, l'IA avec recherche web ; dans les tests, un double. */
@@ -87,6 +88,51 @@ export async function ingestEvents(events: AiEvent[], scope: "paris" | "europe",
     }
   }
   return { added, updated, changes };
+}
+
+/** Enregistre les événements du flux officiel : jamais de doublon, n'écrase ni l'analyse de l'IA ni les choix de l'équipe (seuls les champs vides sont complétés). */
+export async function ingestFeed(events: Awaited<ReturnType<typeof fetchParisFeed>>["events"], today = todayISO()): Promise<IngestResult> {
+  const known = await db.select().from(s.watchEvents).where(and(eq(s.watchEvents.scope, "paris"), gte(s.watchEvents.startsOn, addDaysISO(today, -60))));
+  let added = 0, updated = 0;
+  for (const e of events) {
+    const key = dedupeKey(e.title, e.startsOn, e.city);
+    const match = known.find((k) => k.dedupeKey === key) ?? known.find((k) => sameEvent({ title: k.title, startsOn: k.startsOn, city: k.city }, { title: e.title, startsOn: e.startsOn, city: e.city }));
+    const source = e.url ? { title: PARIS_FEED_SOURCE, url: e.url } : null;
+    if (!match) {
+      const rows = await db.insert(s.watchEvents).values({
+        scope: "paris", title: e.title, description: e.description, category: e.category, startsOn: e.startsOn, startsTime: e.startsTime, endsOn: e.endsOn, venue: e.venue, city: e.city, country: e.country,
+        priceText: e.priceText, isFree: e.isFree, accessConditions: e.accessConditions, websiteUrl: e.url, sources: source ? [source] : [], priority: null, dedupeKey: key, origin: "flux",
+      }).onConflictDoNothing().returning();
+      if (rows.length) { added++; known.push(rows[0]); }
+      continue;
+    }
+    const fill = <T,>(cur: T | null, n: T | null) => (cur === null || cur === undefined ? n : cur);
+    const sources = source && !match.sources.some((x) => x.url === source.url) ? [...match.sources, source] : match.sources;
+    const dateChanged = match.origin === "flux" && match.startsOn !== e.startsOn;
+    await db.update(s.watchEvents).set({
+      description: fill(match.description, e.description), startsTime: fill(match.startsTime, e.startsTime), endsOn: fill(match.endsOn, e.endsOn), venue: fill(match.venue, e.venue),
+      priceText: fill(match.priceText, e.priceText), isFree: fill(match.isFree, e.isFree), accessConditions: fill(match.accessConditions, e.accessConditions), websiteUrl: fill(match.websiteUrl, e.url),
+      sources, lastCheckedAt: new Date(), updatedAt: new Date(),
+      ...(dateChanged ? { startsOn: e.startsOn, statusNote: `Date mise à jour par le flux officiel le ${today}` } : {}),
+    }).where(eq(s.watchEvents.id, match.id));
+    updated++;
+  }
+  return { added, updated, changes: [] };
+}
+
+/** Flux officiel de la Ville de Paris (gratuit, sans IA) : consigné dans le journal comme une recherche. */
+export async function runParisFeed(trigger: "cron" | "manuel", today = todayISO(), fetcher: typeof fetchParisFeed = fetchParisFeed) {
+  const [run] = await db.insert(s.watchRuns).values({ jobKey: "flux-paris", trigger, status: "en_cours" }).returning();
+  try {
+    const { events, scanned } = await fetcher(today);
+    const r = await ingestFeed(events, today);
+    await db.update(s.watchRuns).set({ status: "succes", found: events.length, added: r.added, updated: r.updated, finishedAt: new Date(), message: `${scanned} événement(s) lu(s) dans le flux officiel de la Ville de Paris, ${events.length} retenu(s) (culture) · ${r.added} ajout(s)` }).where(eq(s.watchRuns.id, run.id));
+    return { ok: true as const, added: r.added, updated: r.updated, read: scanned };
+  } catch (e) {
+    const msg = (e as Error).message.slice(0, 300);
+    await db.update(s.watchRuns).set({ status: "erreur", message: msg, finishedAt: new Date() }).where(eq(s.watchRuns.id, run.id));
+    return { ok: false as const, error: msg, added: 0, updated: 0, read: 0 };
+  }
 }
 
 /** Une recherche planifiée (une zone, un thème). Ne lève jamais : le résultat est consigné dans le journal des recherches. */
@@ -195,10 +241,12 @@ export async function runVeilleBatch(o: BatchOptions) {
   const started = Date.now(); const deadline = o.deadlineMs ?? 240_000; const today = todayISO();
   const ai = o.ai ?? ((sys, usr) => askWithSearch(sys, usr));
   const archived = await archivePast(today); // l'archivage des événements passés ne dépend pas de l'IA
-  if (!o.ai && !isAiConfigured()) return { status: "non_configure" as const, message: "Aucune clé d'API IA configurée (ANTHROPIC_API_KEY ou GEMINI_API_KEY) : la recherche automatique est en attente.", archived, jobs: [] as string[], added: 0, updated: 0, errors: [] as string[], changes: [] as string[] };
+  const feed = o.ai ? null : await runParisFeed(o.trigger, today); // flux officiel gratuit : fonctionne sans clé d'IA
+  const feedMsg = feed ? (feed.ok ? `Flux officiel Paris : ${feed.added} ajout(s), ${feed.updated} mise(s) à jour.` : `Flux officiel Paris en échec : ${feed.error}`) : "";
+  if (!o.ai && !isAiConfigured()) return { status: "non_configure" as const, message: `Analyse par IA en attente de configuration (ANTHROPIC_API_KEY ou GEMINI_API_KEY). ${feedMsg}`.trim(), feedOk: feed?.ok ?? false, feedAdded: feed?.added ?? 0, archived, jobs: [] as string[], added: 0, updated: 0, errors: [] as string[], changes: [] as string[] };
   const total = WATCH_JOBS.length; const max = Math.min(o.maxJobs ?? total, total); const par = o.parallel ?? 4;
   let idx = await getCursor() % total; let done = 0;
-  const jobs: string[] = []; const errors: string[] = []; const changes: string[] = []; let added = 0, updated = 0;
+  const jobs: string[] = []; const errors: string[] = []; const changes: string[] = []; let added = feed?.added ?? 0, updated = feed?.updated ?? 0;
   while (done < max && Date.now() - started < deadline - 60_000) {
     const group: WatchJob[] = [];
     for (let k = 0; k < Math.min(par, max - done); k++) group.push(WATCH_JOBS[(idx + k) % total]);
@@ -215,6 +263,6 @@ export async function runVeilleBatch(o: BatchOptions) {
     const hot = await db.select({ t: s.watchEvents.title }).from(s.watchEvents).where(and(gte(s.watchEvents.firstSeenAt, new Date(started)), sql`${s.watchEvents.priority} <= 2`, ne(s.watchEvents.status, "archive"))).limit(5);
     if (hot.length || changes.length) await notifyAll({ type: "veille", title: hot.length ? "Nouvelles opportunités à saisir" : "Changements dans la veille", body: [...hot.map((h) => h.t), ...changes].slice(0, 5).join(" · "), link: "/veille", includeActor: true, dedupeKey: `veille:${today}:${trigger2(o)}` });
   }
-  return { status: errors.length && !added && !updated ? ("erreur" as const) : ("succes" as const), message: `${jobs.length} recherche(s) · ${added} ajout(s) · ${updated} mise(s) à jour${errors.length ? ` · ${errors.length} erreur(s)` : ""}`, archived, jobs, added, updated, errors, changes };
+  return { status: errors.length && !added && !updated ? ("erreur" as const) : ("succes" as const), message: `${jobs.length} recherche(s) · ${added} ajout(s) · ${updated} mise(s) à jour${errors.length ? ` · ${errors.length} erreur(s)` : ""}${feedMsg ? ` · ${feedMsg}` : ""}`, feedOk: feed?.ok ?? false, feedAdded: feed?.added ?? 0, archived, jobs, added, updated, errors, changes };
 }
 const trigger2 = (o: BatchOptions) => (o.trigger === "cron" ? "cron" : `m${Date.now()}`);

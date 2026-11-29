@@ -13,7 +13,7 @@ export type WatchRow = {
   registrationRequired: boolean | null; registrationDeadline: string | null; websiteUrl: string | null; ticketUrl: string | null;
   sources: WatchSource[]; people: WatchPerson[]; editorialInterest: string | null; interviewOpportunities: string | null; networkingPotential: string | null; partnershipPotential: string | null;
   scores: WatchScores; priority: number | null; priorityReason: string | null; recommendation: string | null; opportunityTypes: string[];
-  status: "actif" | "annule" | "reporte" | "archive"; statusNote: string | null; origin: "ia" | "manuel"; linkOk: boolean | null; favorite: boolean;
+  status: "actif" | "annule" | "reporte" | "archive"; statusNote: string | null; origin: "ia" | "manuel" | "flux"; linkOk: boolean | null; favorite: boolean;
   workflow: "a_contacter" | "a_organiser" | "participation" | "participe" | null; attendees: "eliott" | "arthur" | "both" | null; notes: string | null;
   calendarEventId: string | null; lastCheckedAt: string; links: { kind: "tache" | "contact_rencontre" | "opportunite_crm"; refId: string; label: string | null }[];
 };
@@ -63,10 +63,10 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
   const card = (e: WatchRow) => (
     <button key={e.id} onClick={() => setOpen(e.id)} className="card lightable flex flex-col gap-2 p-4 text-left" aria-label={`Ouvrir la fiche : ${e.title}`}>
       <div className="flex flex-wrap items-center gap-1.5">
-        {e.priority && <Badge tone={PRIO_TONE[e.priority as 1 | 2 | 3 | 4]}>P{e.priority} · {PRIORITY_LABEL[e.priority as 1 | 2 | 3 | 4]}</Badge>}
+        {e.priority ? <Badge tone={PRIO_TONE[e.priority as 1 | 2 | 3 | 4]}>P{e.priority} · {PRIORITY_LABEL[e.priority as 1 | 2 | 3 | 4]}</Badge> : <Badge tone="muted">À évaluer</Badge>}
         {e.status === "annule" && <Badge tone="alert">Annulé</Badge>}{e.status === "reporte" && <Badge tone="gold">Reporté</Badge>}
         <Badge tone="muted">{WATCH_CATEGORIES[e.category as keyof typeof WATCH_CATEGORIES] ?? "Autre"}</Badge>
-        {e.origin === "manuel" && <Badge tone="olive">Ajout manuel</Badge>}
+        {e.origin === "manuel" && <Badge tone="olive">Ajout manuel</Badge>}{e.origin === "flux" && <Badge tone="neutral">Flux officiel</Badge>}
         {e.favorite && <Star className="size-4 fill-gold text-gold" aria-label="Favori" />}
       </div>
       <div className="font-semibold leading-snug">{e.title}</div>
@@ -93,13 +93,13 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
         description="Une veille quotidienne, automatique et sourcée : événements à Paris, en Île-de-France et en Europe, classés selon l'intérêt réel pour le média. Aucune information n'est inventée : ce qui n'est pas confirmé est signalé comme tel."
         actions={<>
           {canEdit && <Button onClick={() => setAdding("new")}><Plus className="size-4" />Ajouter un événement</Button>}
-          {canEdit && <Button variant="gold" loading={pending} onClick={() => exec(() => runVeilleNow())} disabled={!ai.configured}><RefreshCw className="size-4" />Lancer une recherche</Button>}
+          {canEdit && <Button variant="gold" loading={pending} onClick={() => exec(() => runVeilleNow())}><RefreshCw className="size-4" />Lancer une recherche</Button>}
         </>} />
 
       {!ai.configured && (
         <Card className="mb-5 border-gold/40 p-4" role="status">
           <div className="flex items-start gap-3"><Radar className="mt-0.5 size-5 shrink-0 text-gold" />
-            <div className="text-sm text-soft"><strong className="text-cream">Recherche automatique en attente de configuration.</strong> Elle a besoin d&apos;une clé d&apos;IA avec recherche web : <code className="text-gold">ANTHROPIC_API_KEY</code> (Claude, recommandé) ou <code className="text-gold">GEMINI_API_KEY</code>, à ajouter dans l&apos;hébergement. En attendant, vous pouvez ajouter des événements à la main : tout le reste de la rubrique fonctionne.</div></div>
+            <div className="text-sm text-soft"><strong className="text-cream">Flux officiel de la Ville de Paris actif (gratuit), analyse par IA en attente.</strong> Chaque matin, les événements culturels parisiens du flux « Que faire à Paris » sont ajoutés automatiquement, avec leur page officielle. Le classement par priorité, les personnalités présentes et l&apos;Europe demandent une clé d&apos;IA avec recherche web (<code className="text-gold">ANTHROPIC_API_KEY</code> ou <code className="text-gold">GEMINI_API_KEY</code>) ; en attendant, vous pouvez compléter et ajouter des événements à la main.</div></div>
         </Card>
       )}
       {ai.configured && (
@@ -201,7 +201,7 @@ function Fiche({ e, today, contacts, canEdit, canCalendar, canTask, canCrm, onEd
         {e.priority && <Badge tone={PRIO_TONE[e.priority as 1 | 2 | 3 | 4]}>P{e.priority} · {PRIORITY_LABEL[e.priority as 1 | 2 | 3 | 4]}</Badge>}
         <Badge tone="muted">{WATCH_CATEGORIES[e.category as keyof typeof WATCH_CATEGORIES] ?? "Autre"}</Badge>
         {e.status === "annule" && <Badge tone="alert">Annulé</Badge>}{e.status === "reporte" && <Badge tone="gold">Reporté</Badge>}
-        {e.origin === "manuel" ? <Badge tone="olive">Ajout manuel</Badge> : <Badge tone="neutral">Trouvé par la veille</Badge>}
+        {e.origin === "manuel" ? <Badge tone="olive">Ajout manuel</Badge> : e.origin === "flux" ? <Badge tone="neutral">Flux officiel Ville de Paris</Badge> : <Badge tone="neutral">Trouvé par la veille</Badge>}
         {e.linkOk === false && <Badge tone="alert"><Link2Off className="size-3" />Lien officiel inaccessible</Badge>}
       </div>
       {e.statusNote && <p className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-sm text-soft">{e.statusNote}</p>}
@@ -229,7 +229,7 @@ function Fiche({ e, today, contacts, canEdit, canCalendar, canTask, canCrm, onEd
         {e.priorityReason && <p className="mt-3 text-sm text-soft"><strong className="text-cream">Pourquoi cette priorité : </strong>{e.priorityReason}</p>}
         {e.recommendation && <p className="mt-2 text-sm text-soft"><strong className="text-cream">Recommandation : </strong>{e.recommendation}</p>}
         {Object.keys(S).length > 0 && <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-muted">{([["editorial", "Éditorial"], ["interview", "Interview"], ["network", "Réseau"], ["partnership", "Partenariat"], ["importance", "Importance"], ["cost", "Coût"], ["access", "Accès"], ["timing", "Urgence"]] as const).filter(([k]) => S[k] !== undefined).map(([k, l]) => <span key={k} className="rounded-full border border-line px-2 py-0.5">{l} {S[k]}/5</span>)}</div>}
-        {!e.editorialInterest && !e.priorityReason && <p className="text-sm text-muted">Pas encore d&apos;analyse pour cet événement.</p>}
+        {!e.editorialInterest && !e.priorityReason && <p className="text-sm text-muted">{e.origin === "flux" ? "Événement issu du flux officiel : l'analyse éditoriale (priorité, interviews possibles, personnalités) n'a pas encore été faite — elle sera ajoutée dès qu'une IA est configurée. Vous pouvez la compléter à la main (Modifier)." : "Pas encore d'analyse pour cet événement."}</p>}
       </div>
 
       <div>
