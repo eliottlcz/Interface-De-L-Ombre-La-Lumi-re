@@ -56,8 +56,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
     { label: "Vues cumulées", value: compact(views.total), hint: views.parts.length ? `${views.parts.length} plateforme(s)` : "Aucune donnée disponible", href: "/statistiques" },
     { label: "Vidéos publiées", value: String(counts.contenusPublies), hint: "Contenus vidéo marqués publiés", href: "/contenus" },
     { label: "Épisodes disponibles", value: String(counts.episodesDisponibles), hint: "Épisodes publiés", href: "/production" },
-    { label: "Invités reçus", value: String(counts.invitesRecus), hint: "Fiches « Invités reçus »", href: "/crm?categorie=invite_recu" },
-    { label: "Personnes contactées", value: String(counts.contactes), hint: "Au moins un échange enregistré", href: "/crm?categorie=tous" },
+    { label: "Invités reçus", value: String(counts.invitesRecus), hint: "Fiches « Invités reçus »", href: "/crm?statut=interview_realisee" },
+    { label: "Personnes contactées", value: String(counts.contactes), hint: "Au moins un échange enregistré", href: "/crm?statut=tous" },
     { label: "Collaborations en cours", value: String(counts.enProduction), hint: "Épisodes confirmés, non publiés", href: "/production" },
     { label: "Évolution de la communauté", value: growth === null ? "—" : `${growth >= 0 ? "+" : ""}${compact(growth)}`, hint: growth === null ? "Historique d'abonnés insuffisant (30 j)" : "Abonnés gagnés sur 30 jours", href: "/statistiques" },
   ];

@@ -8,15 +8,15 @@ import { ContactForm, type ContactFormValue } from "@/components/crm/contact-for
 import { GuestDocs, type GuestDocView } from "@/components/crm/guest-docs";
 import { Attachments } from "@/components/attachments";
 import { TaskCard, type TaskView } from "@/components/tasks/task-card";
-import { confirmGuest, createContactTask, deleteContact, logInteraction, moveContact, setArchived } from "@/actions/crm";
-import { CONTACT_CATEGORY, CONTACT_CATEGORY_ORDER, EPISODE_STAGE, INTERACTION_TYPE, PRIORITY, type EpisodeStage } from "@/lib/labels";
+import { confirmGuest, createContactTask, deleteContact, logInteraction, setPipelineStatus, setArchived } from "@/actions/crm";
+import { PIPELINE, PIPELINE_LABEL, pipelineIndex, EPISODE_STAGE, INTERACTION_TYPE, PRIORITY, type EpisodeStage, type PipelineStatus } from "@/lib/labels";
 import { formatDate, relativeDay, todayISO } from "@/lib/dates";
 import type { AttachmentView } from "@/lib/queries";
 import type { Socials } from "@/lib/db/schema";
 
 type C = {
   id: string; firstName: string; lastName: string; profession: string | null; company: string | null; email: string | null; phone: string | null;
-  socials: Socials; category: "a_contacter" | "mail_envoye" | "a_relancer" | "invite_recu"; priority: "basse" | "normale" | "haute" | "urgente";
+  socials: Socials; category: string; pipelineStatus: PipelineStatus; interviewDay: string | null; interviewTime: string | null; priority: "basse" | "normale" | "haute" | "urgente";
   ownerId: string | null; ownerName: string | null; whyInteresting: string | null; notes: string | null; lastContactAt: string | null; lastEmailSubject: string | null;
   responseReceived: boolean; followupCount: number; nextAction: string | null; nextFollowupAt: string | null; shootDate: string | null; publishDate: string | null;
   episodeUrl: string | null; driveFolderUrl: string | null; archivedAt: string | null; createdAt: string; updatedAt: string;
@@ -42,7 +42,7 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
   const today = todayISO();
   const formValue: ContactFormValue = {
     id: c.id, firstName: c.firstName, lastName: c.lastName, profession: c.profession ?? "", company: c.company ?? "", email: c.email ?? "", phone: c.phone ?? "",
-    socials: c.socials ?? {}, category: c.category, priority: c.priority, ownerId: c.ownerId ?? "", whyInteresting: c.whyInteresting ?? "", notes: c.notes ?? "",
+    socials: c.socials ?? {}, pipelineStatus: c.pipelineStatus, priority: c.priority, ownerId: c.ownerId ?? "", whyInteresting: c.whyInteresting ?? "", notes: c.notes ?? "",
     lastEmailSubject: c.lastEmailSubject ?? "", nextAction: c.nextAction ?? "", nextFollowupAt: c.nextFollowupAt ?? "", shootDate: c.shootDate ?? "",
     publishDate: c.publishDate ?? "", episodeUrl: c.episodeUrl ?? "", driveFolderUrl: c.driveFolderUrl ?? "", responseReceived: c.responseReceived,
   };
@@ -53,7 +53,7 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
       <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="mb-3 flex flex-wrap gap-2">
-            <span className="tag-gold">{CONTACT_CATEGORY[c.category]}</span>
+            <span className="tag-gold">{PIPELINE_LABEL[c.pipelineStatus]}</span>
             {c.archivedAt && <Badge tone="muted">Archivé</Badge>}
             <Badge tone={c.priority === "urgente" ? "alert" : c.priority === "haute" ? "gold" : "neutral"}>Priorité {PRIORITY[c.priority].toLowerCase()}</Badge>
           </div>
@@ -61,7 +61,7 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
           <p className="mt-2 text-soft">{[c.profession, c.company].filter(Boolean).join(" · ") || "Profession à renseigner"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {perms.edit && c.category !== "invite_recu" && perms.production && <Button variant="gold" onClick={() => setModal("confirmer")}><Sparkles className="size-4" />Confirmer l&apos;invité</Button>}
+          {perms.edit && pipelineIndex(c.pipelineStatus) < pipelineIndex("interview_confirmee") && perms.production && <Button variant="gold" onClick={() => setModal("confirmer")}><Sparkles className="size-4" />Confirmer l&apos;invité</Button>}
           {perms.edit && <Button onClick={() => setModal("echange")}><MessageSquarePlus className="size-4" />Enregistrer un échange</Button>}
           {perms.edit && <Button variant="ghost" onClick={() => setModal("edit")}><Pencil className="size-4" />Modifier</Button>}
         </div>
@@ -132,16 +132,16 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
               <div><dt className="text-xs text-muted">Réponse</dt><dd className="mt-1">{c.responseReceived ? "Reçue" : "En attente"}</dd></div>
               <div><dt className="text-xs text-muted">Dernier objet</dt><dd className="mt-1 line-clamp-2">{c.lastEmailSubject ?? "—"}</dd></div>
               {c.nextAction && <div className="col-span-2"><dt className="text-xs text-muted">Prochaine action</dt><dd className="mt-1">{c.nextAction}</dd></div>}
-              {c.category === "invite_recu" && <>
-                <div><dt className="text-xs text-muted">Tournage</dt><dd className="mt-1">{formatDate(c.shootDate)}</dd></div>
+              {pipelineIndex(c.pipelineStatus) >= pipelineIndex("interview_confirmee") && <>
+                <div><dt className="text-xs text-muted">Interview</dt><dd className="mt-1">{c.interviewDay ? `${formatDate(c.interviewDay)}${c.interviewTime ? ` · ${c.interviewTime}` : ""}` : formatDate(c.shootDate)}</dd></div>
                 <div><dt className="text-xs text-muted">Publication</dt><dd className="mt-1">{formatDate(c.publishDate)}</dd></div>
                 {c.episodeUrl && <div className="col-span-2"><dt className="text-xs text-muted">Épisode</dt><dd className="mt-1"><ExternalLink href={c.episodeUrl}>{c.episodeUrl}</ExternalLink></dd></div>}
               </>}
             </dl>
             {perms.edit && (
-              <Field label="Déplacer vers" className="mt-4">
-                <Select value={c.category} onChange={(e) => exec(() => moveContact(c.id, e.target.value as C["category"]))}>
-                  {CONTACT_CATEGORY_ORDER.map((k) => <option key={k} value={k}>{CONTACT_CATEGORY[k]}</option>)}
+              <Field label="État d'avancement" className="mt-4">
+                <Select value={c.pipelineStatus} onChange={(e) => exec(() => setPipelineStatus(c.id, e.target.value as PipelineStatus))}>
+                  {PIPELINE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </Select>
               </Field>
             )}

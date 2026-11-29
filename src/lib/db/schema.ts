@@ -5,7 +5,7 @@
 import { sql } from "drizzle-orm";
 import {
   pgTable, pgEnum, uuid, text, varchar, timestamp, boolean, integer, bigint, jsonb,
-  date, numeric, index, uniqueIndex, customType, check,
+  date, numeric, index, uniqueIndex, customType, check, smallint, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -18,6 +18,7 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 export const roleEnum = pgEnum("role", ["administrateur", "producteur", "collaborateur", "lecteur"]);
 export const taskStatusEnum = pgEnum("task_status", ["a_faire", "en_cours", "en_attente", "termine"]);
 export const priorityEnum = pgEnum("priority", ["basse", "normale", "haute", "urgente"]);
+export const pipelineStatusEnum = pgEnum("pipeline_status", ["a_demarcher", "contact_envoye", "en_attente_reponse", "relance_a_effectuer", "reponse_positive", "interview_confirmee", "interview_realisee", "en_montage", "montage_finalise", "publiee", "diffusion_a_terminer"]);
 export const contactCategoryEnum = pgEnum("contact_category", ["a_contacter", "mail_envoye", "a_relancer", "invite_recu"]);
 export const interactionTypeEnum = pgEnum("interaction_type", ["mail_envoye", "relance", "reponse", "appel", "rendez_vous", "note", "changement_statut"]);
 export const episodeStageEnum = pgEnum("episode_stage", [
@@ -29,13 +30,13 @@ export const eventTypeEnum = pgEnum("event_type", [
   "pub_youtube", "pub_instagram", "pub_tiktok", "pub_podcast", "autre",
 ]);
 export const contentKindEnum = pgEnum("content_kind", ["youtube_complet", "audio", "short", "reel", "tiktok", "teaser", "citation", "promo"]);
-export const contentStatusEnum = pgEnum("content_status", ["a_produire", "en_montage", "a_valider", "programme", "publie"]);
+export const contentStatusEnum = pgEnum("content_status", ["a_produire", "en_montage", "a_valider", "a_publier", "programme", "publie"]);
 export const guestDocKindEnum = pgEnum("guest_doc_kind", ["droit_image", "autorisation_diffusion", "production", "complementaire"]);
 export const guestDocStatusEnum = pgEnum("guest_doc_status", ["manquant", "demande", "recu", "valide"]);
-export const txTypeEnum = pgEnum("tx_type", ["depense", "recette"]);
+export const txTypeEnum = pgEnum("tx_type", ["depense", "recette", "remboursement"]);
 export const txStatusEnum = pgEnum("tx_status", ["regle", "a_regler"]);
 export const ideaStatusEnum = pgEnum("idea_status", ["nouvelle", "favori", "ignoree", "transformee"]);
-export const resourceSectionEnum = pgEnum("resource_section", ["identite", "documents", "communication", "production"]);
+export const resourceSectionEnum = pgEnum("resource_section", ["identite", "documents", "communication", "production", "idees"]);
 export const metricSourceEnum = pgEnum("metric_source", ["api", "manuel"]);
 export const authTokenTypeEnum = pgEnum("auth_token_type", ["invitation", "reinitialisation"]);
 
@@ -118,6 +119,8 @@ export const contacts = pgTable("contacts", {
   phone: varchar("phone", { length: 60 }),
   socials: jsonb("socials").$type<Socials>().notNull().default({}),
   category: contactCategoryEnum("category").notNull().default("a_contacter"),
+  /** État d'avancement réel de l'invité (source de vérité) ; `category` en est dérivée. */
+  pipelineStatus: pipelineStatusEnum("pipeline_status").notNull().default("a_demarcher"),
   priority: priorityEnum("priority").notNull().default("normale"),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   whyInteresting: text("why_interesting"),
@@ -198,6 +201,7 @@ export const contents = pgTable("contents", {
   title: varchar("title", { length: 300 }).notNull(),
   platform: varchar("platform", { length: 40 }).notNull(),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  pendingOwnerEmail: varchar("pending_owner_email", { length: 320 }),
   status: contentStatusEnum("status").notNull().default("a_produire"),
   plannedDate: date("planned_date"),
   fileUrl: text("file_url"),
@@ -223,6 +227,16 @@ export const tasks = pgTable("tasks", {
   episodeId: uuid("episode_id").references(() => episodes.id, { onDelete: "set null" }),
   /** Clé d'automatisation pour éviter les doublons (ex. "ep:<id>:prep:questions"). */
   automationKey: varchar("automation_key", { length: 200 }),
+  /** tache | rappel (rappel : reste visible dans « À ne pas oublier » jusqu'à validation) */
+  kind: varchar("kind", { length: 12 }).notNull().default("tache"),
+  /** none | daily | weekdays | weekly | monthly : à la validation, l'occurrence suivante est créée. */
+  recurrence: varchar("recurrence", { length: 12 }).notNull().default("none"),
+  seriesId: uuid("series_id"),
+  /** Étape d'un projet commun. */
+  parentId: uuid("parent_id").references((): AnyPgColumn => tasks.id, { onDelete: "cascade" }),
+  isProject: boolean("is_project").notNull().default(false),
+  /** Personne dont le compte n'existe pas encore : la tâche lui sera attribuée à la création du compte. */
+  pendingOwnerEmail: varchar("pending_owner_email", { length: 320 }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
@@ -268,6 +282,13 @@ export const events = pgTable("events", {
   location: varchar("location", { length: 300 }),
   notes: text("notes"),
   automationKey: varchar("automation_key", { length: 200 }),
+  /** Règle de récurrence (ex. « FREQ=WEEKLY;BYDAY=SU »). */
+  rrule: varchar("rrule", { length: 120 }),
+  done: boolean("done").notNull().default(false),
+  /** Visible dans l'agenda de chacun (rendez-vous commun). */
+  shared: boolean("shared").notNull().default(false),
+  pendingOwnerEmail: varchar("pending_owner_email", { length: 320 }),
+  contentId: uuid("content_id").references(() => contents.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -326,8 +347,17 @@ export const guestDocuments = pgTable("guest_documents", {
 export const transactions = pgTable("transactions", {
   id: id(),
   type: txTypeEnum("type").notNull(),
-  date: date("date").notNull(),
-  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+  /** null tant que la date n'est pas renseignée (montant en attente). */
+  date: date("date"),
+  /** null tant que le montant n'est pas renseigné : jamais de montant fictif. */
+  amountCents: bigint("amount_cents", { mode: "number" }),
+  amountPending: boolean("amount_pending").notNull().default(false),
+  /** eliott | arthur | commun (caisse de la société) ; null = payeur à renseigner. */
+  paidBy: varchar("paid_by", { length: 10 }),
+  /** Pour qui : commun | eliott | arthur. */
+  forWhom: varchar("for_whom", { length: 10 }).notNull().default("commun"),
+  /** Part d'Eliott (%) pour une dépense commune. */
+  eliottSharePct: smallint("eliott_share_pct").notNull().default(50),
   category: varchar("category", { length: 40 }).notNull(),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   description: text("description").notNull(),
@@ -337,7 +367,7 @@ export const transactions = pgTable("transactions", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, (t) => [check("amount_positive", sql`${t.amountCents} > 0`), index("tx_date_idx").on(t.date)]);
+}, (t) => [check("amount_positive", sql`${t.amountCents} > 0`), check("tx_amount_or_pending", sql`${t.amountCents} is not null or ${t.amountPending}`), index("tx_date_idx").on(t.date)]);
 
 /* ───────────── Idées du jour ───────────── */
 export type IdeaSource = { title: string; url: string };
@@ -378,6 +408,8 @@ export const resources = pgTable("resources", {
   url: text("url"),
   driveFileId: varchar("drive_file_id", { length: 200 }),
   restricted: boolean("restricted").notNull().default(false),
+  /** Références et liens associés (idées, ressources). */
+  links: jsonb("links").$type<{ label: string; url: string }[]>().notNull().default([]),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -485,4 +517,27 @@ export const appSettings = pgTable("app_settings", {
   value: jsonb("value").$type<unknown>().notNull(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: updatedAt(),
+});
+
+/* ───────────── Objectifs quotidiens ───────────── */
+export const objectives = pgTable("objectives", {
+  id: id(),
+  title: varchar("title", { length: 300 }).notNull(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  pendingOwnerEmail: varchar("pending_owner_email", { length: 320 }),
+  /** nouveaux_contacts : nombre de nouveaux invités démarchés (suivi automatique depuis le CRM). */
+  metric: varchar("metric", { length: 30 }).notNull().default("nouveaux_contacts"),
+  target: integer("target").notNull(),
+  period: varchar("period", { length: 10 }).notNull().default("jour"),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  automationKey: varchar("automation_key", { length: 200 }),
+}, (t) => [uniqueIndex("objectives_automation_unique").on(t.automationKey).where(sql`${t.automationKey} is not null`)]);
+
+/** Données initiales déjà appliquées (une application = une ligne : jamais de doublon). */
+export const dataImports = pgTable("data_imports", {
+  key: varchar("key", { length: 120 }).primaryKey(),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+  report: jsonb("report").$type<Record<string, unknown>>().notNull().default({}),
 });

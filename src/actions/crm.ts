@@ -7,7 +7,9 @@ import { run, userError } from "@/lib/actions";
 import { audit } from "@/lib/audit";
 import { notify, notifyAll } from "@/lib/notify";
 import { addDaysISO, parisToUtc, todayISO } from "@/lib/dates";
-import { CONTACT_CATEGORY } from "@/lib/labels";
+import { CONTACT_CATEGORY, PIPELINE_LABEL, type PipelineStatus } from "@/lib/labels";
+import { categoryOfPipeline } from "@/lib/pipeline";
+import { setContactPipeline } from "@/lib/pipeline-sync";
 import { onGuestConfirmed } from "@/lib/automations";
 import { folderIdFromUrl } from "@/lib/integrations/drive";
 
@@ -23,7 +25,7 @@ const ContactInput = z.object({
   email: z.preprocess(blank, z.email({ message: "Adresse e-mail invalide" }).nullable().optional()),
   phone: optStr(60),
   socials: z.object({ instagram: z.string().optional(), tiktok: z.string().optional(), linkedin: z.string().optional(), youtube: z.string().optional(), x: z.string().optional(), site: z.string().optional() }).partial().default({}),
-  category: z.enum(["a_contacter", "mail_envoye", "a_relancer", "invite_recu"]).default("a_contacter"),
+  pipelineStatus: z.enum(["a_demarcher", "contact_envoye", "en_attente_reponse", "relance_a_effectuer", "reponse_positive", "interview_confirmee", "interview_realisee", "en_montage", "montage_finalise", "publiee", "diffusion_a_terminer"]).default("a_demarcher"),
   priority: z.enum(["basse", "normale", "haute", "urgente"]).default("normale"),
   ownerId: optUuid,
   whyInteresting: optStr(5000), notes: optStr(20000),
@@ -42,7 +44,7 @@ function cleanSocials(sx: Record<string, string | undefined>) {
 export async function findDuplicates(input: { firstName: string; lastName: string; email?: string | null; excludeId?: string }) {
   await assertPermission("crm.voir");
   const name = `${input.firstName} ${input.lastName}`.trim().toLowerCase();
-  const rows = await db.select({ id: s.contacts.id, firstName: s.contacts.firstName, lastName: s.contacts.lastName, email: s.contacts.email, category: s.contacts.category })
+  const rows = await db.select({ id: s.contacts.id, firstName: s.contacts.firstName, lastName: s.contacts.lastName, email: s.contacts.email, pipelineStatus: s.contacts.pipelineStatus })
     .from(s.contacts)
     .where(and(
       input.excludeId ? ne(s.contacts.id, input.excludeId) : undefined,
@@ -59,14 +61,16 @@ export async function createContact(input: ContactInputT, opts: { force?: boolea
       const dup = await findDuplicates({ firstName: v.firstName, lastName: v.lastName, email: v.email });
       if (dup.length) {
         const d = dup[0];
-        userError(`Doublon possible : « ${d.firstName} ${d.lastName} » existe déjà (${CONTACT_CATEGORY[d.category]}). Ouvrez sa fiche, ou confirmez la création.`);
+        userError(`Doublon possible : « ${d.firstName} ${d.lastName} » existe déjà (${PIPELINE_LABEL[d.pipelineStatus as PipelineStatus]}). Ouvrez sa fiche, ou confirmez la création.`);
       }
     }
     const [c] = await db.insert(s.contacts).values({
-      ...v, socials: cleanSocials(v.socials), ownerId: v.ownerId ?? u.id, createdBy: u.id,
+      ...v, category: categoryOfPipeline(v.pipelineStatus), socials: cleanSocials(v.socials), ownerId: v.ownerId ?? u.id, createdBy: u.id,
       driveFolderId: v.driveFolderUrl ? folderIdFromUrl(v.driveFolderUrl) : null,
     }).returning();
-    await db.insert(s.contactInteractions).values({ contactId: c.id, userId: u.id, type: "note", subject: "Fiche créée", body: `Ajouté(e) dans « ${CONTACT_CATEGORY[c.category]} »` });
+    await db.insert(s.contactInteractions).values({ contactId: c.id, userId: u.id, type: "note", subject: "Fiche créée", body: `Ajouté(e) : ${PIPELINE_LABEL[c.pipelineStatus as PipelineStatus]}` });
+    // Un contact créé directement « contacté » compte comme un premier échange (suivi de l'objectif quotidien)
+    if (c.pipelineStatus === "contact_envoye" || c.pipelineStatus === "en_attente_reponse") await db.insert(s.contactInteractions).values({ contactId: c.id, userId: u.id, type: "mail_envoye", subject: "Premier contact" });
     await audit({ userId: u.id, action: "contact.creation", entityType: "contact", entityId: c.id, summary: `Contact « ${c.firstName} ${c.lastName} » ajouté` });
     await notifyAll({ type: "nouvel_invite", title: `Nouveau contact : ${c.firstName} ${c.lastName}`.trim(), body: c.profession ?? undefined, link: `/crm/${c.id}`, actorId: u.id });
     return { ok: true as const, data: c.id, message: "Contact ajouté" };
@@ -79,12 +83,12 @@ export async function updateContact(id: string, input: ContactInputT) {
     const v = ContactInput.parse(input);
     const [before] = await db.select().from(s.contacts).where(eq(s.contacts.id, id));
     if (!before) userError("Contact introuvable");
+    const { pipelineStatus, ...reste } = v;
     await db.update(s.contacts).set({
-      ...v, socials: cleanSocials(v.socials), updatedAt: new Date(),
+      ...reste, socials: cleanSocials(v.socials), updatedAt: new Date(),
       driveFolderId: v.driveFolderUrl ? folderIdFromUrl(v.driveFolderUrl) : null,
     }).where(eq(s.contacts.id, id));
-    if (before.category !== v.category)
-      await db.insert(s.contactInteractions).values({ contactId: id, userId: u.id, type: "changement_statut", subject: `${CONTACT_CATEGORY[before.category]} → ${CONTACT_CATEGORY[v.category]}` });
+    if (before.pipelineStatus !== pipelineStatus) await setContactPipeline(id, pipelineStatus, { id: u.id, name: u.name });
     if (v.ownerId && v.ownerId !== before.ownerId)
       await notify({ userIds: [v.ownerId], type: "crm", title: `${u.name} vous a confié le contact ${v.firstName} ${v.lastName}`.trim(), link: `/crm/${id}`, actorId: u.id });
     await audit({ userId: u.id, action: "contact.modification", entityType: "contact", entityId: id, summary: `Fiche « ${v.firstName} ${v.lastName} » modifiée` });
@@ -92,17 +96,24 @@ export async function updateContact(id: string, input: ContactInputT) {
   });
 }
 
-export async function moveContact(id: string, category: "a_contacter" | "mail_envoye" | "a_relancer" | "invite_recu") {
+/** Change l'état d'avancement d'un invité : se répercute sur l'épisode, le calendrier, les contenus et les rappels. */
+export async function setPipelineStatus(id: string, status: PipelineStatus, input: { shootDate?: string; shootTime?: string; shootLocation?: string } = {}) {
   return run(async () => {
     const u = await assertPermission("crm.modifier");
+    if (["interview_confirmee", "interview_realisee", "en_montage", "montage_finalise", "publiee", "diffusion_a_terminer"].includes(status)) await assertPermission("production.modifier");
     const [c] = await db.select().from(s.contacts).where(eq(s.contacts.id, id));
     if (!c) userError("Contact introuvable");
-    if (c.category === category) return { ok: true as const };
-    await db.update(s.contacts).set({ category, updatedAt: new Date() }).where(eq(s.contacts.id, id));
-    await db.insert(s.contactInteractions).values({ contactId: id, userId: u.id, type: "changement_statut", subject: `${CONTACT_CATEGORY[c.category]} → ${CONTACT_CATEGORY[category]}` });
-    await audit({ userId: u.id, action: "contact.deplacement", entityType: "contact", entityId: id, summary: `${c.firstName} ${c.lastName} → ${CONTACT_CATEGORY[category]}` });
-    return { ok: true as const, message: `Déplacé vers « ${CONTACT_CATEGORY[category]} »` };
+    if (c.pipelineStatus === status) return { ok: true as const };
+    const shootDate = input.shootDate ? parisToUtc(input.shootDate, input.shootTime || "10:00") : null;
+    const { report } = await setContactPipeline(id, status, { id: u.id, name: u.name }, { shootDate, shootLocation: input.shootLocation || null });
+    return { ok: true as const, data: report, message: `Statut : « ${PIPELINE_LABEL[status]} »${report.created.length ? ` — ${report.created.length} élément(s) mis à jour dans les autres rubriques` : ""}` };
   });
+}
+
+/** Compatibilité : déplacement par catégorie (anciens appels). */
+export async function moveContact(id: string, category: "a_contacter" | "mail_envoye" | "a_relancer" | "invite_recu") {
+  const map = { a_contacter: "a_demarcher", mail_envoye: "en_attente_reponse", a_relancer: "relance_a_effectuer", invite_recu: "interview_confirmee" } as const;
+  return setPipelineStatus(id, map[category]);
 }
 
 const InteractionInput = z.object({
@@ -133,6 +144,11 @@ export async function logInteraction(contactId: string, input: z.input<typeof In
     } else {
       Object.assign(patch, { lastContactAt: ["appel", "rendez_vous"].includes(v.type) ? occurredAt : c.lastContactAt, nextFollowupAt: v.nextFollowupAt ?? c.nextFollowupAt });
     }
+    // L'état d'avancement suit l'échange (jamais de recul d'un invité déjà confirmé)
+    const avance = c.category !== "invite_recu";
+    if (avance && v.type === "mail_envoye") { patch.pipelineStatus = c.pipelineStatus === "a_demarcher" ? "contact_envoye" : c.pipelineStatus === "relance_a_effectuer" ? "en_attente_reponse" : c.pipelineStatus; }
+    if (avance && v.type === "relance") patch.pipelineStatus = "en_attente_reponse";
+    if (avance && v.type === "reponse") patch.pipelineStatus = "reponse_positive";
     await db.update(s.contacts).set(patch).where(eq(s.contacts.id, contactId));
     if (v.type === "relance" && c.ownerId && c.ownerId !== u.id)
       await notify({ userIds: [c.ownerId], type: "relance", title: `${u.name} a relancé ${c.firstName} ${c.lastName}`.trim(), link: `/crm/${contactId}`, actorId: u.id });

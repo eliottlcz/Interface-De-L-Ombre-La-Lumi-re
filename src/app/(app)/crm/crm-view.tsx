@@ -6,15 +6,14 @@ import { Plus, Search, Table2, Columns3, ShieldCheck, Mail, Phone } from "lucide
 import { Avatar, Badge, Button, ButtonLink, EmptyState, Input, Modal, PageHeader, Segmented, Select, Tabs, useAction, cx } from "@/components/ui";
 import { Kanban } from "@/components/kanban";
 import { ContactForm, emptyContact } from "@/components/crm/contact-form";
-import { moveContact } from "@/actions/crm";
-import { CONTACT_CATEGORY, CONTACT_CATEGORY_ORDER, PRIORITY } from "@/lib/labels";
+import { setPipelineStatus } from "@/actions/crm";
+import { PIPELINE, PIPELINE_LABEL, PIPELINE_SHORT, PRIORITY, type PipelineStatus } from "@/lib/labels";
 import { formatDate, relativeDay, todayISO } from "@/lib/dates";
 import type { Socials } from "@/lib/db/schema";
 
-type Cat = "a_contacter" | "mail_envoye" | "a_relancer" | "invite_recu";
 export type ContactRow = {
   id: string; firstName: string; lastName: string; profession: string | null; company: string | null; email: string | null; phone: string | null;
-  socials: Socials; category: Cat; priority: "basse" | "normale" | "haute" | "urgente"; ownerId: string | null; ownerName: string | null;
+  socials: Socials; category: string; pipelineStatus: PipelineStatus; interviewAt: string | null; interviewDay: string | null; interviewTime: string | null; priority: "basse" | "normale" | "haute" | "urgente"; ownerId: string | null; ownerName: string | null;
   whyInteresting: string | null; lastContactAt: string | null; lastEmailSubject: string | null; responseReceived: boolean; followupCount: number;
   nextAction: string | null; nextFollowupAt: string | null; shootDate: string | null; publishDate: string | null; episodeUrl: string | null;
   archived: boolean; episodeId: string | null; updatedAt: string;
@@ -25,7 +24,7 @@ const prioTone = (p: ContactRow["priority"]) => (p === "urgente" ? "alert" : p =
 
 export function CrmView({ contacts, users, meId, canEdit, initialCreate, initialQuery }: { contacts: ContactRow[]; users: { id: string; label: string }[]; meId: string; canEdit: boolean; initialCreate: boolean; initialQuery: string }) {
   const router = useRouter(); const pathname = usePathname(); const sp = useSearchParams();
-  const tab = (sp.get("categorie") ?? "a_contacter") as Cat | "archives" | "tous";
+  const tab = (sp.get("statut") ?? "tous") as PipelineStatus | "archives" | "tous";
   const view = (sp.get("vue") ?? "tableau") as "tableau" | "kanban";
   const [q, setQ] = useState(initialQuery);
   const [owner, setOwner] = useState("");
@@ -40,12 +39,12 @@ export function CrmView({ contacts, users, meId, canEdit, initialCreate, initial
       (!term || [name(c), c.profession, c.company, c.email, c.phone, c.whyInteresting].some((x) => x?.toLowerCase().includes(term))));
   }, [contacts, q, owner, prio]);
   const active = base.filter((c) => !c.archived);
-  const list = tab === "archives" ? base.filter((c) => c.archived) : tab === "tous" ? active : active.filter((c) => c.category === tab);
+  const list = tab === "archives" ? base.filter((c) => c.archived) : tab === "tous" ? active : active.filter((c) => c.pipelineStatus === tab);
   const today = todayISO();
 
   const tabs = [
-    ...CONTACT_CATEGORY_ORDER.map((k) => ({ value: k, label: CONTACT_CATEGORY[k], count: active.filter((c) => c.category === k).length })),
     { value: "tous", label: "Tous", count: active.length },
+    ...PIPELINE.map(([k]) => ({ value: k, label: PIPELINE_SHORT[k], count: active.filter((c) => c.pipelineStatus === k).length })),
     { value: "archives", label: "Archivés", count: base.filter((c) => c.archived).length },
   ];
 
@@ -74,47 +73,48 @@ export function CrmView({ contacts, users, meId, canEdit, initialCreate, initial
 
       {view === "kanban" ? (
         <Kanban
-          columns={CONTACT_CATEGORY_ORDER.map((k) => ({ id: k, label: CONTACT_CATEGORY[k], accent: k === "invite_recu" }))}
-          items={active.map((c) => ({ ...c, column: c.category }))}
+          columns={PIPELINE.map(([k, l], i) => ({ id: k, label: `${i + 1}. ${PIPELINE_SHORT[k]}`, accent: k === "publiee" }))}
+          items={active.map((c) => ({ ...c, column: c.pipelineStatus }))}
           disabled={!canEdit}
-          onMove={(id, col) => exec(() => moveContact(id, col as Cat))}
+          onMove={(id, col) => exec(() => setPipelineStatus(id, col as PipelineStatus))}
           renderCard={(c) => (
             <div className="rounded-xl border border-line bg-night p-3">
               <Link href={`/crm/${c.id}`} className="block">
                 <div className="flex items-center justify-between gap-2"><span className="font-medium">{name(c)}</span><Avatar name={c.ownerName} size={22} /></div>
                 {c.profession && <div className="truncate text-xs text-muted">{c.profession}</div>}
+                {c.interviewDay && <div className="mt-1 text-xs text-gold">Interview {formatDate(c.interviewDay)}{c.interviewTime ? ` · ${c.interviewTime}` : ""}</div>}
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <Badge tone={prioTone(c.priority)}>{PRIORITY[c.priority]}</Badge>
                   {c.nextFollowupAt && <Badge tone={c.nextFollowupAt <= today ? "alert" : "neutral"}>Relance {relativeDay(c.nextFollowupAt)}</Badge>}
                 </div>
               </Link>
               {canEdit && (
-                <select aria-label="Déplacer vers" value={c.category} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => exec(() => moveContact(c.id, e.target.value as Cat))}
+                <select aria-label="Changer l'état d'avancement" value={c.pipelineStatus} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => exec(() => setPipelineStatus(c.id, e.target.value as PipelineStatus))}
                   className="mt-2 w-full rounded-md border border-line bg-panel px-2 py-1.5 text-xs text-soft md:hidden">
-                  {CONTACT_CATEGORY_ORDER.map((k) => <option key={k} value={k}>→ {CONTACT_CATEGORY[k]}</option>)}
+                  {PIPELINE.map(([k, l]) => <option key={k} value={k}>→ {l}</option>)}
                 </select>
               )}
             </div>
           )} />
       ) : (
         <>
-          <Tabs value={tab} onChange={(v) => setParam("categorie", v)} items={tabs} className="mb-4" />
+          <Tabs value={tab} onChange={(v) => setParam("statut", v)} items={tabs} className="mb-4" />
           {list.length === 0 ? (
             <EmptyState title={q ? "Personne ne correspond" : "Personne ici pour l'instant"} action={canEdit && !q && tab !== "archives" && <Button variant="gold" onClick={() => setCreating(true)}>Ajouter un contact</Button>}>
-              {tab === "a_contacter" && !q ? "Ceux qu'on entend moins, ceux qui ne sont jamais sur les tapis rouges : notez ici les profils à approcher." : "Modifiez les filtres ou la recherche."}
+              {tab === "a_demarcher" && !q ? "Ceux qu'on entend moins, ceux qui ne sont jamais sur les tapis rouges : notez ici les profils à approcher." : "Modifiez les filtres ou la recherche."}
             </EmptyState>
           ) : (
             <>
               {/* Tableau (tablette / ordinateur) */}
               <div className="card hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[760px] text-sm">
+                <table className="w-full min-w-[920px] text-sm">
                   <thead className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
-                    <tr>{columnsFor(tab).map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
+                    <tr>{columnsFor().map((h) => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {list.map((c) => (
                       <tr key={c.id} onClick={() => router.push(`/crm/${c.id}`)} className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-panel-2">
-                        {cellsFor(tab, c, today).map((cell, i) => <td key={i} className="px-4 py-3 align-top">{cell}</td>)}
+                        {cellsFor(c, today).map((cell, i) => <td key={i} className="px-4 py-3 align-top">{cell}</td>)}
                       </tr>
                     ))}
                   </tbody>
@@ -151,39 +151,33 @@ export function CrmView({ contacts, users, meId, canEdit, initialCreate, initial
       )}
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Nouveau contact" wide>
-        <ContactForm value={emptyContact(tab === "archives" || tab === "tous" ? "a_contacter" : tab, meId)} users={users}
+        <ContactForm value={emptyContact(tab === "archives" || tab === "tous" ? "a_demarcher" : tab, meId)} users={users}
           onDone={(id) => { setCreating(false); if (id) router.push(`/crm/${id}`); }} />
       </Modal>
     </div>
   );
 }
 
-function columnsFor(tab: string) {
-  switch (tab) {
-    case "invite_recu": return ["Invité", "Profession", "Tournage", "Publication", "Épisode", "Responsable"];
-    case "mail_envoye": return ["Nom", "Envoyé le", "Objet", "Réponse", "Prochaine action", "Relance", "Responsable"];
-    case "a_relancer": return ["Nom", "Dernier contact", "Relances", "Prochaine relance", "Responsable"];
-    case "a_contacter": return ["Nom", "Profession", "Pourquoi", "Priorité", "Responsable"];
-    default: return ["Nom", "Catégorie", "Profession", "Prochaine relance", "Responsable"];
-  }
-}
-function cellsFor(tab: string, c: ContactRow, today: string): React.ReactNode[] {
+function columnsFor() { return ["Nom", "Statut", "Profession", "Dernier contact", "Interview", "Publication", "Relance", "Responsable"]; }
+function cellsFor(c: ContactRow, today: string): React.ReactNode[] {
   const who = <span className="flex items-center gap-2"><Avatar name={c.ownerName} size={22} /><span className="text-soft">{c.ownerName ?? "—"}</span></span>;
-  const nm = <span className="font-medium">{name(c)}</span>;
   const relance = c.nextFollowupAt ? <span className={cx(c.nextFollowupAt <= today && "font-semibold text-alert")}>{formatDate(c.nextFollowupAt)}</span> : "—";
-  switch (tab) {
-    case "invite_recu": return [nm, c.profession ?? "—", formatDate(c.shootDate), formatDate(c.publishDate), c.episodeUrl ? <a href={c.episodeUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-gold">Voir</a> : c.episodeId ? <Link href={`/production/${c.episodeId}`} onClick={(e) => e.stopPropagation()} className="text-gold">Fiche épisode</Link> : "—", who];
-    case "mail_envoye": return [nm, formatDate(c.lastContactAt), <span key="s" className="line-clamp-1 max-w-[220px]">{c.lastEmailSubject ?? "—"}</span>, c.responseReceived ? <Badge tone="ok">Reçue</Badge> : <Badge tone="muted">En attente</Badge>, <span key="a" className="line-clamp-1 max-w-[200px]">{c.nextAction ?? "—"}</span>, relance, who];
-    case "a_relancer": return [nm, formatDate(c.lastContactAt), c.followupCount, relance, who];
-    case "a_contacter": return [nm, c.profession ?? "—", <span key="w" className="line-clamp-2 max-w-[320px] text-soft">{c.whyInteresting ?? "—"}</span>, <Badge key="p" tone={prioTone(c.priority)}>{PRIORITY[c.priority]}</Badge>, who];
-    default: return [nm, CONTACT_CATEGORY[c.category], c.profession ?? "—", relance, who];
-  }
+  const interview = c.interviewDay ? <span>{formatDate(c.interviewDay)}{c.interviewTime ? <span className="text-muted"> · {c.interviewTime}</span> : null}</span> : c.shootDate ? formatDate(c.shootDate) : "—";
+  const publication = c.episodeUrl ? <a href={c.episodeUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-gold">{formatDate(c.publishDate)}</a> : c.publishDate ? formatDate(c.publishDate) : "—";
+  return [<span key="n" className="font-medium">{name(c)}</span>, <Badge key="s" tone={statusTone(c.pipelineStatus)}>{PIPELINE_SHORT[c.pipelineStatus]}</Badge>, c.profession ?? "—", formatDate(c.lastContactAt), interview, publication, relance, who];
+}
+function statusTone(p: PipelineStatus): "gold" | "ok" | "alert" | "muted" | "neutral" {
+  if (p === "publiee") return "ok";
+  if (p === "diffusion_a_terminer" || p === "relance_a_effectuer") return "alert";
+  if (p === "a_demarcher" || p === "en_attente_reponse" || p === "contact_envoye") return "muted";
+  return "gold";
 }
 function mobileFacts(c: ContactRow, today: string): [string, string][] {
-  const f: [string, string][] = [["Catégorie", CONTACT_CATEGORY[c.category]], ["Responsable", c.ownerName ?? "—"]];
-  if (c.category === "invite_recu") f.push(["Tournage", formatDate(c.shootDate)], ["Publication", formatDate(c.publishDate)]);
-  else if (c.category === "a_contacter") f.push(["Pourquoi", c.whyInteresting ?? "—"]);
-  else f.push(["Dernier contact", formatDate(c.lastContactAt)], ["Relance", c.nextFollowupAt ? (c.nextFollowupAt <= today ? "⚠ " : "") + relativeDay(c.nextFollowupAt) : "—"]);
-  if (c.category === "a_relancer") f.push(["Relances", String(c.followupCount)]);
-  return f;
+  const f: [string, string][] = [["Statut", PIPELINE_LABEL[c.pipelineStatus]], ["Responsable", c.ownerName ?? "—"]];
+  if (c.interviewDay) f.push(["Interview", `${formatDate(c.interviewDay)}${c.interviewTime ? ` · ${c.interviewTime}` : ""}`]);
+  if (c.publishDate) f.push(["Publication", formatDate(c.publishDate)]);
+  if (c.pipelineStatus === "a_demarcher") f.push(["Pourquoi", c.whyInteresting ?? "—"]);
+  else if (!c.interviewDay) f.push(["Dernier contact", formatDate(c.lastContactAt)]);
+  if (c.nextFollowupAt) f.push(["Relance", (c.nextFollowupAt <= today ? "⚠ " : "") + relativeDay(c.nextFollowupAt)]);
+  return f.slice(0, 6);
 }

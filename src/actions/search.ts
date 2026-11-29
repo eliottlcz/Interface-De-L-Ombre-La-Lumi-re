@@ -59,7 +59,7 @@ export async function searchAll(q: string): Promise<SearchGroup[]> {
   }
   if (can(u, "finances.voir")) {
     const rows = await db.select().from(s.transactions).where(or(ilike(s.transactions.description, like), ilike(s.transactions.category, like))).orderBy(desc(s.transactions.date)).limit(L);
-    groups.push({ key: "depenses", label: "Dépenses & recettes", hits: rows.map((t) => ({ id: t.id, title: t.description, subtitle: `${t.type === "depense" ? "−" : "+"}${euros(t.amountCents)} · ${formatDate(t.date)}`, href: `/finances?op=${t.id}` })) });
+    groups.push({ key: "depenses", label: "Dépenses & recettes", hits: rows.map((t) => ({ id: t.id, title: t.description, subtitle: `${t.amountCents === null ? "Montant en attente" : `${t.type === "recette" ? "+" : "−"}${euros(t.amountCents)}`}${t.date ? ` · ${formatDate(t.date)}` : ""}`, href: `/finances?op=${t.id}` })) });
   }
   if (can(u, "idees.voir")) {
     const rows = await db.select().from(s.ideas).where(or(ilike(s.ideas.title, like), ilike(s.ideas.description, like))).orderBy(desc(s.ideas.day)).limit(L);

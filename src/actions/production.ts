@@ -10,6 +10,7 @@ import { parisToUtc } from "@/lib/dates";
 import { EPISODE_STAGE, CONTENT_KIND, type EpisodeStage } from "@/lib/labels";
 import { ensureChecklistFromTemplate, ensureDeclinations, onEpisodeStage, type AutomationReport } from "@/lib/automations";
 import { createEpisodeFolder, folderIdFromUrl } from "@/lib/integrations/drive";
+import { onContentPublished, syncContactFromEpisode } from "@/lib/pipeline-core";
 
 const blank = (v: unknown) => (v === "" ? null : v);
 const optStr = (max: number) => z.preprocess(blank, z.string().trim().max(max).nullable().optional());
@@ -161,7 +162,7 @@ const ContentInput = z.object({
   title: z.string().trim().min(1, "Titre obligatoire").max(300),
   platform: z.string().trim().min(1).max(40),
   ownerId: z.preprocess(blank, z.uuid().nullable().optional()),
-  status: z.enum(["a_produire", "en_montage", "a_valider", "programme", "publie"]).default("a_produire"),
+  status: z.enum(["a_produire", "en_montage", "a_valider", "a_publier", "programme", "publie"]).default("a_produire"),
   plannedDate: optDate, fileUrl: optUrl, publicationUrl: optUrl,
 });
 export type ContentInputT = z.input<typeof ContentInput>;
@@ -185,12 +186,13 @@ export async function saveContent(id: string | null, input: ContentInputT) {
       const key = row.kind === "youtube_complet" ? "youtube" : "spotify";
       if (ep && !ep.publicationLinks?.[key]) await db.update(s.episodes).set({ publicationLinks: { ...ep.publicationLinks, [key]: row.publicationUrl } }).where(eq(s.episodes.id, ep.id));
     }
+    await onContentPublished(row.id);
     await audit({ userId: u.id, action: id ? "contenu.modification" : "contenu.creation", entityType: "content", entityId: row.id, summary: `Contenu « ${row.title} » (${CONTENT_KIND[row.kind]})` });
     return { ok: true as const, data: row.id, message: id ? "Contenu enregistré" : "Contenu ajouté" };
   });
 }
 
-export async function setContentStatus(id: string, status: "a_produire" | "en_montage" | "a_valider" | "programme" | "publie") {
+export async function setContentStatus(id: string, status: "a_produire" | "en_montage" | "a_valider" | "a_publier" | "programme" | "publie") {
   return run(async () => {
     const u = await assertPermission("production.modifier");
     const [c] = await db.select().from(s.contents).where(eq(s.contents.id, id));
@@ -198,6 +200,7 @@ export async function setContentStatus(id: string, status: "a_produire" | "en_mo
     if (status === "publie" && !c.publicationUrl) userError("Ajoutez d'abord le lien de la publication (ouvrez le contenu).");
     await db.update(s.contents).set({ status, publishedAt: status === "publie" ? c.publishedAt ?? new Date() : null, updatedAt: new Date() }).where(eq(s.contents.id, id));
     if (status === "a_valider") await notifyAll({ type: "production", title: `À valider : ${c.title}`, link: c.episodeId ? `/production/${c.episodeId}#contenus` : "/contenus", actorId: u.id });
+    await onContentPublished(id); // calendrier, événements liés et état de l'invité mis à jour
     return { ok: true as const };
   });
 }
@@ -206,6 +209,7 @@ export async function deleteContent(id: string) {
   return run(async () => {
     const u = await assertPermission("production.modifier");
     const [c] = await db.delete(s.contents).where(eq(s.contents.id, id)).returning();
+    if (c?.episodeId) await syncContactFromEpisode(c.episodeId, u.id);
     if (c) await audit({ userId: u.id, action: "contenu.suppression", entityType: "content", entityId: id, summary: `Contenu « ${c.title} » supprimé` });
     return { ok: true as const, message: "Contenu supprimé" };
   });

@@ -7,6 +7,7 @@ import { listAttachments, listUsers } from "@/lib/queries";
 import { loadTasks } from "@/lib/task-queries";
 import { loadGuestDocs } from "@/lib/guest-doc-queries";
 import { driveStatus } from "@/lib/integrations/drive";
+import { utcToParis } from "@/lib/dates";
 import { ContactDetail } from "./contact-detail";
 
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,9 +26,11 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     driveStatus(),
   ]);
   const owner = users.find((u) => u.id === c.ownerId);
+  const ep = [...episodes].filter((e) => !e.archivedAt).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  const at = ep?.shootDate ? utcToParis(ep.shootDate) : null;
   return (
     <ContactDetail
-      c={{ ...c, lastContactAt: c.lastContactAt?.toISOString() ?? null, archivedAt: c.archivedAt?.toISOString() ?? null, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(), ownerName: owner?.name ?? null }}
+      c={{ ...c, lastContactAt: c.lastContactAt?.toISOString() ?? null, archivedAt: c.archivedAt?.toISOString() ?? null, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(), ownerName: owner?.name ?? null, interviewDay: at?.date ?? null, interviewTime: at?.time ?? null }}
       interactions={interactions.map(({ i, userName }) => ({ id: i.id, type: i.type, subject: i.subject, body: i.body, occurredAt: i.occurredAt.toISOString(), userName }))}
       episodes={episodes.map((e) => ({ id: e.id, title: e.title, number: e.number, stage: e.stage }))}
       tasks={tasks} docs={docs} files={files}

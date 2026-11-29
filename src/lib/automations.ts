@@ -6,6 +6,7 @@ import { CONTENT_KIND, CONTENT_KIND_PLATFORM, EPISODE_STAGES, stageIndex, type E
 import { notify, notifyAll } from "@/lib/notify";
 import { audit } from "@/lib/audit";
 import { createEpisodeFolder } from "@/lib/integrations/drive";
+import { markEpisodeEventsDone, syncContactFromEpisode } from "@/lib/pipeline-core";
 
 /**
  * Automatisations : les modules communiquent entre eux.
@@ -76,7 +77,7 @@ export async function onGuestConfirmed(opts: {
     [ep] = await db.update(s.episodes).set(patch).where(eq(s.episodes.id, ep.id)).returning();
   }
   // Le contact passe dans « Invités reçus » (il a accepté)
-  await db.update(s.contacts).set({ category: "invite_recu", responseReceived: true, shootDate: opts.shootDate ? utcToParis(opts.shootDate).date : c.shootDate, nextFollowupAt: null, updatedAt: new Date() }).where(eq(s.contacts.id, c.id));
+  await db.update(s.contacts).set({ category: "invite_recu", pipelineStatus: "interview_confirmee", responseReceived: true, shootDate: opts.shootDate ? utcToParis(opts.shootDate).date : c.shootDate, nextFollowupAt: null, updatedAt: new Date() }).where(eq(s.contacts.id, c.id));
   if (!ep) return { ...r, episodeId: null };
 
   await markStagesUpTo(ep.id, "confirme", opts.actor.id);
@@ -107,7 +108,7 @@ async function prepareEpisode(r: AutomationReport, ep: typeof s.episodes.$inferS
   let eventId: string | null = null;
   if (ep.shootDate) {
     await ensureEvent(r, `ep:${ep.id}:tournage`, {
-      title: `Tournage — ${ep.title}`, type: "tournage", startsAt: ep.shootDate, endsAt: new Date(ep.shootDate.getTime() + 3 * 3600_000),
+      title: `Interview — ${ep.title}`, type: "tournage", startsAt: ep.shootDate, endsAt: new Date(ep.shootDate.getTime() + 3 * 3600_000),
       assigneeId: owner, contactId: ep.contactId, episodeId: ep.id, location: ep.shootLocation, createdBy: actor.id,
     });
     const [ev] = await db.select({ id: s.events.id }).from(s.events).where(eq(s.events.automationKey, `ep:${ep.id}:tournage`));
@@ -134,7 +135,7 @@ export async function onEpisodeStage(episodeId: string, stage: EpisodeStage, act
 
   if (stage === "confirme" || stage === "preparation") {
     await prepareEpisode(r, ep, actor, opts.createDrive ?? false);
-    if (ep.contactId) await db.update(s.contacts).set({ category: "invite_recu", responseReceived: true, updatedAt: new Date() }).where(eq(s.contacts.id, ep.contactId));
+    if (ep.contactId) await db.update(s.contacts).set({ category: "invite_recu", pipelineStatus: "interview_confirmee", responseReceived: true, updatedAt: new Date() }).where(eq(s.contacts.id, ep.contactId));
   }
 
   if (stage === "tournage_realise") {
@@ -178,6 +179,8 @@ export async function onEpisodeStage(episodeId: string, stage: EpisodeStage, act
 
   [ep] = await db.update(s.episodes).set({ stage, updatedAt: new Date() }).where(eq(s.episodes.id, ep.id)).returning();
   await markStagesUpTo(ep.id, stage, actor.id);
+  if (stageIndex(stage) >= stageIndex("montage")) await markEpisodeEventsDone(ep.id, ["tournage", "interview"]);
+  await syncContactFromEpisode(ep.id, actor.id);
   return r;
 }
 

@@ -6,6 +6,22 @@ export const PRIORITY_RANK = { urgente: 0, haute: 1, normale: 2, basse: 3 } as c
 export const CONTACT_CATEGORY = {
   a_contacter: "À contacter", mail_envoye: "Mail envoyé", a_relancer: "À relancer", invite_recu: "Invités reçus",
 } as const;
+/** État d'avancement réel d'un invité (source de vérité) ; la « catégorie » historique en est dérivée. */
+export const PIPELINE = [
+  ["a_demarcher", "À démarcher"], ["contact_envoye", "Contact envoyé"], ["en_attente_reponse", "En attente de réponse"],
+  ["relance_a_effectuer", "Relance à effectuer"], ["reponse_positive", "Réponse positive"], ["interview_confirmee", "Interview confirmée"],
+  ["interview_realisee", "Interview réalisée"], ["en_montage", "En montage"], ["montage_finalise", "Montage finalisé"],
+  ["publiee", "Publiée"], ["diffusion_a_terminer", "Diffusion sur les autres plateformes à terminer"],
+] as const;
+export type PipelineStatus = (typeof PIPELINE)[number][0];
+export const PIPELINE_LABEL: Record<PipelineStatus, string> = Object.fromEntries(PIPELINE) as Record<PipelineStatus, string>;
+export const PIPELINE_SHORT: Record<PipelineStatus, string> = {
+  a_demarcher: "À démarcher", contact_envoye: "Contact envoyé", en_attente_reponse: "En attente", relance_a_effectuer: "Relance",
+  reponse_positive: "Réponse +", interview_confirmee: "Confirmée", interview_realisee: "Réalisée", en_montage: "Montage",
+  montage_finalise: "Montage fini", publiee: "Publiée", diffusion_a_terminer: "Diffusion à finir",
+};
+export const pipelineIndex = (p: PipelineStatus) => PIPELINE.findIndex(([k]) => k === p);
+
 export const CONTACT_CATEGORY_ORDER = ["a_contacter", "mail_envoye", "a_relancer", "invite_recu"] as const;
 
 export const INTERACTION_TYPE = {
@@ -51,7 +67,7 @@ export const CONTENT_KIND_PLATFORM: Record<keyof typeof CONTENT_KIND, string> = 
   youtube_complet: "YouTube", audio: "Podcast", short: "YouTube", reel: "Instagram", tiktok: "TikTok",
   teaser: "Multi-plateforme", citation: "Instagram", promo: "Multi-plateforme",
 };
-export const CONTENT_STATUS = { a_produire: "À produire", en_montage: "En montage", a_valider: "À valider", programme: "Programmé", publie: "Publié" } as const;
+export const CONTENT_STATUS = { a_produire: "À produire", en_montage: "En montage", a_valider: "À valider", a_publier: "À publier", programme: "Programmé", publie: "Publié" } as const;
 
 export const GUEST_DOC_KIND = {
   droit_image: "Autorisation de droit à l'image", autorisation_diffusion: "Autorisation de diffusion",
@@ -62,19 +78,22 @@ export const GUEST_DOC_STATUS = { manquant: "Manquant", demande: "Demandé", rec
 export const TX_CATEGORIES = {
   abonnement: "Abonnements logiciels", studio: "Frais de studio", materiel: "Matériel", deplacement: "Déplacements",
   prestataire: "Prestataires", communication: "Communication", autre_depense: "Autre dépense",
-  sponsoring: "Partenariat / sponsoring", subvention: "Subvention", vente: "Vente / prestation", autre_recette: "Autre recette",
+  remboursement: "Remboursement entre associés", sponsoring: "Partenariat / sponsoring", subvention: "Subvention", vente: "Vente / prestation", autre_recette: "Autre recette",
 } as const;
 export const EXPENSE_CATEGORIES = ["abonnement", "studio", "materiel", "deplacement", "prestataire", "communication", "autre_depense"] as const;
+export const PAYER_LABEL = { eliott: "Eliott", arthur: "Arthur", commun: "Caisse commune (société)" } as const;
+export const FOR_WHOM_LABEL = { commun: "Commun (les deux associés)", eliott: "Eliott", arthur: "Arthur" } as const;
 export const INCOME_CATEGORIES = ["sponsoring", "subvention", "vente", "autre_recette"] as const;
 
 export const RESOURCE_SECTION = {
-  identite: "Identité visuelle", documents: "Documents", communication: "Communication", production: "Production",
+  identite: "Identité visuelle", documents: "Documents", communication: "Communication", production: "Production", idees: "Idées",
 } as const;
 export const RESOURCE_CATEGORIES: Record<keyof typeof RESOURCE_SECTION, string[]> = {
   identite: ["Logo", "Charte graphique", "Couleurs", "Typographies", "Templates", "Miniatures", "Éléments graphiques"],
   documents: ["Média kit", "Présentation du média", "Documents administratifs", "Contrats", "Autorisations"],
   communication: ["Mail type", "Mail de prospection", "Mail de relance", "Mail de refus", "Message Instagram", "Script de contact"],
   production: ["Checklist", "Informations studio", "Matériel", "Processus de montage", "Calendrier éditorial"],
+  idees: ["Format vidéo", "Sujet d'interview", "Invité à approcher", "Angle éditorial", "Collaboration", "Événement", "Communication", "Autre idée"],
 };
 
 export const VAULT_CATEGORIES = {

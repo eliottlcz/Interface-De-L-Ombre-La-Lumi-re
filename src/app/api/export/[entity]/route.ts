@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { can, type Permission } from "@/lib/auth/permissions";
 import { audit } from "@/lib/audit";
 import { toCSV, toXLSX, type Column } from "@/lib/export";
-import { CONTACT_CATEGORY, CONTENT_KIND, CONTENT_STATUS, EPISODE_STAGE, PRIORITY, TASK_STATUS, TX_CATEGORIES } from "@/lib/labels";
+import { CONTACT_CATEGORY, FOR_WHOM_LABEL, PAYER_LABEL, PIPELINE_LABEL, CONTENT_KIND, CONTENT_STATUS, EPISODE_STAGE, PRIORITY, TASK_STATUS, TX_CATEGORIES } from "@/lib/labels";
 import { formatDate, todayISO } from "@/lib/dates";
 
 /** Exports CSV / Excel. Les secrets (coffre-fort, jetons) ne sont JAMAIS exportés par cette route. */
@@ -18,7 +18,7 @@ const SPECS: Record<string, Spec> = {
     const cols: Column<R>[] = [
       { header: "Prénom", value: (r) => r.c.firstName }, { header: "Nom", value: (r) => r.c.lastName }, { header: "Profession", value: (r) => r.c.profession, width: 28 },
       { header: "Entreprise", value: (r) => r.c.company }, { header: "E-mail", value: (r) => r.c.email, width: 30 }, { header: "Téléphone", value: (r) => r.c.phone },
-      { header: "Catégorie", value: (r) => CONTACT_CATEGORY[r.c.category] }, { header: "Priorité", value: (r) => PRIORITY[r.c.priority] }, { header: "Responsable", value: (r) => r.owner },
+      { header: "Statut d'avancement", value: (r) => PIPELINE_LABEL[r.c.pipelineStatus] }, { header: "Catégorie", value: (r) => CONTACT_CATEGORY[r.c.category] }, { header: "Priorité", value: (r) => PRIORITY[r.c.priority] }, { header: "Responsable", value: (r) => r.owner },
       { header: "Instagram", value: (r) => r.c.socials?.instagram }, { header: "TikTok", value: (r) => r.c.socials?.tiktok }, { header: "LinkedIn", value: (r) => r.c.socials?.linkedin },
       { header: "Dernier contact", value: (r) => iso(r.c.lastContactAt) }, { header: "Relances", value: (r) => r.c.followupCount }, { header: "Prochaine relance", value: (r) => r.c.nextFollowupAt },
       { header: "Tournage", value: (r) => r.c.shootDate }, { header: "Publication", value: (r) => r.c.publishDate }, { header: "Lien épisode", value: (r) => r.c.episodeUrl },
@@ -41,8 +41,9 @@ const SPECS: Record<string, Spec> = {
     const rows = await db.select({ t: s.transactions, who: s.users.name, ep: s.episodes.title }).from(s.transactions).leftJoin(s.users, eq(s.users.id, s.transactions.ownerId)).leftJoin(s.episodes, eq(s.episodes.id, s.transactions.episodeId)).orderBy(desc(s.transactions.date));
     type R = (typeof rows)[number];
     const cols: Column<R>[] = [
-      { header: "Date", value: (r) => r.t.date }, { header: "Type", value: (r) => (r.t.type === "depense" ? "Dépense" : "Recette") },
-      { header: "Montant (€)", value: (r) => r.t.amountCents / 100 }, { header: "Montant signé (€)", value: (r) => (r.t.type === "depense" ? -1 : 1) * r.t.amountCents / 100 },
+      { header: "Date", value: (r) => r.t.date }, { header: "Type", value: (r) => (r.t.type === "depense" ? "Dépense" : r.t.type === "recette" ? "Recette" : "Remboursement") },
+      { header: "Montant (€)", value: (r) => (r.t.amountCents === null ? "en attente" : r.t.amountCents / 100) }, { header: "Montant signé (€)", value: (r) => (r.t.amountCents === null ? "" : (r.t.type === "recette" ? 1 : -1) * r.t.amountCents / 100) },
+      { header: "Payé par", value: (r) => (r.t.paidBy ? PAYER_LABEL[r.t.paidBy as keyof typeof PAYER_LABEL] : "à renseigner") }, { header: "Pour", value: (r) => FOR_WHOM_LABEL[r.t.forWhom as keyof typeof FOR_WHOM_LABEL] ?? r.t.forWhom }, { header: "Part d'Eliott (%)", value: (r) => (r.t.forWhom === "commun" ? r.t.eliottSharePct : "") },
       { header: "Catégorie", value: (r) => TX_CATEGORIES[r.t.category as keyof typeof TX_CATEGORIES] ?? r.t.category, width: 26 }, { header: "Description", value: (r) => r.t.description, width: 40 },
       { header: "Responsable", value: (r) => r.who }, { header: "Épisode", value: (r) => r.ep }, { header: "Statut", value: (r) => (r.t.status === "regle" ? "Réglé" : "À régler") }, { header: "Échéance", value: (r) => r.t.dueDate },
       { header: "Justificatifs", value: () => "" },

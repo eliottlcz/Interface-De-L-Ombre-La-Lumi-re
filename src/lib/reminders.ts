@@ -90,7 +90,7 @@ export async function getReminders(user: CurrentUser): Promise<Reminder[]> {
 
   if (can(user, "finances.voir")) {
     const fs = await db.select().from(s.transactions).where(and(eq(s.transactions.status, "a_regler"), or(isNull(s.transactions.dueDate), lte(s.transactions.dueDate, addDaysISO(today, 30)))));
-    for (const f of fs) push({ key: `f:${f.id}`, kind: "finance", title: f.description, detail: `${(f.amountCents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" })} à régler`, date: f.dueDate, ownerId: f.ownerId, href: `/finances?op=${f.id}` });
+    for (const f of fs) push({ key: `f:${f.id}`, kind: "finance", title: f.description, detail: f.amountCents === null ? "Montant à renseigner" : `${(f.amountCents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" })} à régler`, date: f.dueDate, ownerId: f.ownerId, href: `/finances?op=${f.id}` });
   }
 
   const rank: Record<Urgency, number> = { retard: 0, aujourdhui: 1, semaine: 2, plus_tard: 3, sans_date: 4 };
