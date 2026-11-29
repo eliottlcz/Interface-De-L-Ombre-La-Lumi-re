@@ -67,10 +67,10 @@ async function listGeminiModel(): Promise<string | null> {
 /** Génération via l'API Gemini (clé gratuite) avec recherche Google ; seules les sources réellement consultées sont conservées. */
 async function generateWithGemini(system: string, user: string) {
   type Res = { error?: { message?: string; status?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[] };
-  const call = async (model: string) => {
+  const call = async (model: string, search = true) => {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.8, maxOutputTokens: 8192 } }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }], ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { temperature: 0.8, maxOutputTokens: 8192 } }),
     });
     return { r, j: (await r.json().catch(() => ({}))) as Res };
   };
@@ -80,8 +80,12 @@ async function generateWithGemini(system: string, user: string) {
     const alt = await listGeminiModel();
     if (alt && alt !== model) { model = alt; ({ r, j } = await call(model)); }
   }
+  let searched = true;
+  if (r.status === 429) { // quota refusé : on réessaie sans la recherche Google (quota séparé) ; les idées seront alors sans sources
+    ({ r, j } = await call(model, false)); searched = false;
+  }
   if (!r.ok) {
-    if (r.status === 429) throw new Error("Limite gratuite de l'API Gemini atteinte, réessayez plus tard.");
+    if (r.status === 429) throw new Error(`Limite gratuite de l'API Gemini atteinte : ${(j.error?.message ?? "").replace(/\s+/g, " ").slice(0, 220)}`);
     if (r.status === 400 || r.status === 403) throw new Error(`Clé Gemini refusée ou requête invalide (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
     throw new Error(`Erreur de l'API Gemini (${r.status}) : ${(j.error?.message ?? "").slice(0, 160)}`);
   }
@@ -90,7 +94,7 @@ async function generateWithGemini(system: string, user: string) {
   if (cand.finishReason === "MAX_TOKENS") throw new Error("Réponse de l'IA tronquée (aucune idée enregistrée).");
   const text = (cand.content?.parts ?? []).map((p) => p.text ?? "").join("\n");
   const domains = (cand.groundingMetadata?.groundingChunks ?? []).map((c) => (c.web?.title ?? "").toLowerCase()).filter(Boolean);
-  return { text, model, domains };
+  return { text, model, domains: searched ? domains : [] };
 }
 
 export type GenerationResult = { status: "succes" | "deja_fait" | "non_configure" | "erreur"; message: string };
