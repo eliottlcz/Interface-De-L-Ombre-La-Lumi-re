@@ -16,6 +16,7 @@ export type FeedEvent = {
 
 const CATS: [WatchCategory, RegExp][] = [
   ["festival", /festival/],
+  ["culture", /exposition|vernissage/],
   ["cinema", /cinema|film|projection|court.?metrage|avant.?premiere|documentaire|audiovisuel|serie/],
   ["musique", /concert|musique|musical|showcase|\bdj\b|jazz|\brap\b|electro|chanson|\brock\b|orchestre|chorale|techno/],
   ["spectacle", /danse|theatre|spectacle|performance|cirque|opera|humour|marionnette|comedie/],
@@ -51,7 +52,9 @@ export function explainParisRecord(r: Record<string, unknown>, today = todayISO(
   if (long || startsOn < today) { // série ou événement déjà commencé : on retient sa prochaine date précise, sinon on l'écarte
     const occ = nextOccurrence(r.occurrences, today, horizon);
     if (!occ) return no(long ? "série longue sans date à venir" : "déjà commencé sans date à venir");
-    startsOn = occ.day; time = occ.time; endsOn = null;
+    const expo = /exposition|vernissage/.test(norm(`${title} ${arr(r.tags).join(" ")}`));
+    const fullEnd = end ? end.slice(0, 10) : null;
+    startsOn = occ.day; time = expo ? null : occ.time; endsOn = expo && fullEnd && fullEnd > occ.day ? fullEnd : null; // une exposition reste « jusqu'au … » ; un spectacle garde sa prochaine séance
   }
   if (startsOn > horizon) return no("trop lointain");
   const tags = arr(r.tags);

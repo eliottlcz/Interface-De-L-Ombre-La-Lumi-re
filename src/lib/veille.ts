@@ -96,7 +96,8 @@ export async function ingestFeed(events: Awaited<ReturnType<typeof fetchParisFee
   let added = 0, updated = 0;
   for (const e of events) {
     const key = dedupeKey(e.title, e.startsOn, e.city);
-    const match = known.find((k) => k.dedupeKey === key) ?? known.find((k) => sameEvent({ title: k.title, startsOn: k.startsOn, city: k.city }, { title: e.title, startsOn: e.startsOn, city: e.city }));
+    // une fiche du flux est reconnue d'abord par sa page officielle (stable), car la prochaine séance d'une série change chaque jour
+    const match = (e.url ? known.find((k) => k.websiteUrl === e.url) : undefined) ?? known.find((k) => k.dedupeKey === key) ?? known.find((k) => sameEvent({ title: k.title, startsOn: k.startsOn, city: k.city }, { title: e.title, startsOn: e.startsOn, city: e.city }));
     const source = e.url ? { title: PARIS_FEED_SOURCE, url: e.url } : null;
     if (!match) {
       const rows = await db.insert(s.watchEvents).values({
@@ -108,12 +109,14 @@ export async function ingestFeed(events: Awaited<ReturnType<typeof fetchParisFee
     }
     const fill = <T,>(cur: T | null, n: T | null) => (cur === null || cur === undefined ? n : cur);
     const sources = source && !match.sources.some((x) => x.url === source.url) ? [...match.sources, source] : match.sources;
-    const dateChanged = match.origin === "flux" && match.startsOn !== e.startsOn;
+    const fromFeed = match.origin === "flux"; // le flux officiel fait foi pour ses propres fiches (date, séance, catégorie, tarif)
+    const dateChanged = fromFeed && match.startsOn !== e.startsOn;
     await db.update(s.watchEvents).set({
-      description: fill(match.description, e.description), startsTime: fill(match.startsTime, e.startsTime), endsOn: fill(match.endsOn, e.endsOn), venue: fill(match.venue, e.venue),
-      priceText: fill(match.priceText, e.priceText), isFree: fill(match.isFree, e.isFree), accessConditions: fill(match.accessConditions, e.accessConditions), websiteUrl: fill(match.websiteUrl, e.url),
+      ...(fromFeed ? { category: e.category, endsOn: e.endsOn, startsTime: e.startsTime, priceText: e.priceText ?? match.priceText, isFree: e.isFree ?? match.isFree } : {}),
+      description: fill(match.description, e.description), venue: fill(match.venue, e.venue),
+      ...(fromFeed ? {} : { startsTime: fill(match.startsTime, e.startsTime), endsOn: fill(match.endsOn, e.endsOn), priceText: fill(match.priceText, e.priceText), isFree: fill(match.isFree, e.isFree) }), accessConditions: fill(match.accessConditions, e.accessConditions), websiteUrl: fill(match.websiteUrl, e.url),
       sources, lastCheckedAt: new Date(), updatedAt: new Date(),
-      ...(dateChanged ? { startsOn: e.startsOn, statusNote: `Date mise à jour par le flux officiel le ${today}` } : {}),
+      ...(dateChanged ? { startsOn: e.startsOn, dedupeKey: key } : {}),
     }).where(eq(s.watchEvents.id, match.id));
     updated++;
   }

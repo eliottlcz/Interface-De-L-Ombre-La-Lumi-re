@@ -55,7 +55,8 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
   }).sort((a, b) => (a.status === "annule" ? 1 : 0) - (b.status === "annule" ? 1 : 0) || a.startsOn.localeCompare(b.startsOn) || (a.priority ?? 9) - (b.priority ?? 9)), [zone, f, horizon, scope, today]);
 
   const tomorrow = new Date(Date.parse(today) + 864e5).toISOString().slice(0, 10);
-  const jour = useMemo(() => live.filter((e) => e.status !== "annule" && (inHorizon(e.startsOn, e.endsOn, "aujourdhui", today) || inHorizon(e.startsOn, e.endsOn, "demain", today))).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || (a.priority ?? 9) - (b.priority ?? 9)), [live, today]);
+  const longRun = (e: WatchRow) => !e.priority && e.endsOn !== null && Date.parse(e.endsOn) - Date.parse(e.startsOn) > 7 * 864e5; // exposition en cours non évaluée : ce n'est pas une opportunité « du jour »
+  const jour = useMemo(() => live.filter((e) => e.status !== "annule" && !longRun(e) && (inHorizon(e.startsOn, e.endsOn, "aujourdhui", today) || inHorizon(e.startsOn, e.endsOn, "demain", today))).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || (a.priority ?? 9) - (b.priority ?? 9)), [live, today]);
   const top = useMemo(() => topPicks(live, today, 5), [live, today]);
   const current = open ? events.find((e) => e.id === open) ?? null : null;
   const errors = runs.filter((r) => r.status === "erreur").slice(0, 3);
