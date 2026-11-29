@@ -40,6 +40,13 @@ export function nextOccurrence(occ: unknown, today: string, horizon: string): { 
   return upcoming[0] ?? null;
 }
 
+/** Activités régulières sans intérêt éditorial (cours, ateliers, stages…). */
+const NOISE = /\b(cours|ateliers?|stages?|initiation|permanence|visites? guidees?|brocante|vide.?grenier|yoga|pilates|capoeira|gym|fitness|sport|randonnee|tournoi|loto|garderie|aide aux devoirs|conversation|club de|cafe (des|philo|numerique)|portes? ouvertes?)\b/;
+export function occurrenceDays(occ: unknown, from: string, to: string): number {
+  const text = Array.isArray(occ) ? occ.join(";") : typeof occ === "string" ? occ : "";
+  return new Set([...text.matchAll(/(\d{4}-\d{2}-\d{2})/g)].map((m) => m[1]).filter((d) => d >= from && d <= to)).size;
+}
+
 export function explainParisRecord(r: Record<string, unknown>, today = todayISO(), horizonDays = 60): { event: FeedEvent | null; reason: string } {
   const no = (reason: string) => ({ event: null, reason });
   const title = str(r.title); const start = str(r.date_start); if (!title || !start) return no("titre ou date absents");
@@ -58,8 +65,12 @@ export function explainParisRecord(r: Record<string, unknown>, today = todayISO(
   }
   if (startsOn > horizon) return no("trop lointain");
   const tags = arr(r.tags);
-  const hay = norm(`${title} ${tags.join(" ")} ${str(r.lead_text) ?? ""} ${str(r.qfap_tags) ?? ""}`);
-  const cat = CATS.find(([, re]) => re.test(hay))?.[0];
+  const head = norm(`${title} ${tags.join(" ")}`);
+  if (NOISE.test(head)) return no("activité régulière (cours, atelier…)");
+  const isFestival = /festival|exposition|vernissage/.test(head);
+  if (!isFestival && occurrenceDays(r.occurrences, today, horizon) > 12) return no("activité récurrente");
+  // le titre et les étiquettes décident ; le résumé ne sert qu'en dernier recours
+  const cat = CATS.find(([, re]) => re.test(head))?.[0] ?? CATS.find(([, re]) => re.test(norm(str(r.lead_text) ?? "")))?.[0];
   if (!cat) return no("non culturel (aucun mot-clé)");
   const pt = norm(str(r.price_type) ?? ""); const detail = str(r.price_detail);
   const url = str(r.url);
@@ -74,8 +85,8 @@ export function explainParisRecord(r: Record<string, unknown>, today = todayISO(
 }
 
 /** Récupère les événements des prochains jours (pagination) ; lève une erreur lisible si le flux est indisponible. */
-export async function fetchParisFeed(today = todayISO(), horizonDays = 60, maxPages = 6): Promise<{ events: FeedEvent[]; scanned: number; diagnostic?: string }> {
-  const events: FeedEvent[] = []; let scanned = 0; const reasons: Record<string, number> = {}; let sample: Record<string, unknown> | null = null;
+export async function fetchParisFeed(today = todayISO(), horizonDays = 60, maxPages = 6): Promise<{ events: FeedEvent[]; scanned: number; diagnostic?: string; rejectedUrls?: string[] }> {
+  const events: FeedEvent[] = []; const rejectedUrls: string[] = []; let scanned = 0; const reasons: Record<string, number> = {}; let sample: Record<string, unknown> | null = null;
   for (let page = 0; page < maxPages; page++) {
     const p = new URLSearchParams({ limit: "100", offset: String(page * 100), order_by: "date_start asc",
       where: `date_end >= date'${today}' AND date_start <= date'${addDaysISO(today, horizonDays)}'` });
@@ -88,9 +99,9 @@ export async function fetchParisFeed(today = todayISO(), horizonDays = 60, maxPa
     const j = await res.json() as { results?: Record<string, unknown>[]; total_count?: number };
     const rows = j.results ?? [];
     scanned += rows.length;
-    for (const r of rows) { sample ??= r; const x = explainParisRecord(r, today, horizonDays); reasons[x.reason] = (reasons[x.reason] ?? 0) + 1; if (x.event) events.push(x.event); }
+    for (const r of rows) { sample ??= r; const x = explainParisRecord(r, today, horizonDays); reasons[x.reason] = (reasons[x.reason] ?? 0) + 1; if (x.event) events.push(x.event); else if (str(r.url) && /^(non culturel|activité|série longue|déjà commencé)/.test(x.reason)) rejectedUrls.push(String(r.url)); }
     if (rows.length < 100) break;
   }
   const diagnostic = `${Object.entries(reasons).map(([k, v]) => `${k} : ${v}`).join(" ; ")}${events.length === 0 && sample ? ` · champs du flux : ${Object.keys(sample).slice(0, 40).join(", ")} · exemple : ${JSON.stringify(Object.fromEntries(Object.entries(sample).filter(([k]) => /title|date|tag|price|address_name|url|categor/i.test(k)).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 80) : v]))).slice(0, 700)}` : ""}`;
-  return { events, scanned, diagnostic };
+  return { events, scanned, diagnostic, rejectedUrls };
 }

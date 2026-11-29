@@ -123,13 +123,23 @@ export async function ingestFeed(events: Awaited<ReturnType<typeof fetchParisFee
   return { added, updated, changes: [] };
 }
 
+/** Archive (sans rien supprimer) les fiches du flux que le filtre écarte désormais, si l'équipe ne les a ni suivies, ni annotées, ni liées. */
+export async function pruneFeed(rejectedUrls: string[]) {
+  if (!rejectedUrls.length) return 0;
+  const rows = await db.update(s.watchEvents).set({ status: "archive", statusNote: "Archivée automatiquement : écartée par le filtre de pertinence du flux officiel", updatedAt: new Date() })
+    .where(and(eq(s.watchEvents.origin, "flux"), ne(s.watchEvents.status, "archive"), inArray(s.watchEvents.websiteUrl, rejectedUrls), eq(s.watchEvents.favorite, false), isNull(s.watchEvents.workflow), isNull(s.watchEvents.notes), isNull(s.watchEvents.calendarEventId),
+      sql`not exists (select 1 from watch_links l where l.event_id = ${s.watchEvents.id})`)).returning({ id: s.watchEvents.id });
+  return rows.length;
+}
+
 /** Flux officiel de la Ville de Paris (gratuit, sans IA) : consigné dans le journal comme une recherche. */
 export async function runParisFeed(trigger: "cron" | "manuel", today = todayISO(), fetcher: typeof fetchParisFeed = fetchParisFeed) {
   const [run] = await db.insert(s.watchRuns).values({ jobKey: "flux-paris", trigger, status: "en_cours" }).returning();
   try {
-    const { events, scanned, diagnostic } = await fetcher(today);
+    const { events, scanned, diagnostic, rejectedUrls } = await fetcher(today);
     const r = await ingestFeed(events, today);
-    await db.update(s.watchRuns).set({ status: "succes", found: events.length, added: r.added, updated: r.updated, finishedAt: new Date(), message: `${scanned} événement(s) lu(s) dans le flux officiel de la Ville de Paris, ${events.length} retenu(s) (culture) · ${r.added} ajout(s)${diagnostic ? ` · ${diagnostic}` : ""}` }).where(eq(s.watchRuns.id, run.id));
+    const pruned = await pruneFeed(rejectedUrls ?? []);
+    await db.update(s.watchRuns).set({ status: "succes", found: events.length, added: r.added, updated: r.updated, finishedAt: new Date(), message: `${scanned} événement(s) lu(s) dans le flux officiel de la Ville de Paris, ${events.length} retenu(s) (culture) · ${r.added} ajout(s)${pruned ? ` · ${pruned} archivée(s) (non pertinentes)` : ""}${diagnostic ? ` · ${diagnostic}` : ""}` }).where(eq(s.watchRuns.id, run.id));
     return { ok: true as const, added: r.added, updated: r.updated, read: scanned };
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);

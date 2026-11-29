@@ -107,6 +107,14 @@ describe("flux officiel de la Ville de Paris", () => {
     expect(nextOccurrence("rien", today, "2027-01-01")).toBeNull();
     expect(nextOccurrence(["2026-12-20T10:00:00", "2026-12-01"], today, "2027-01-01")?.day).toBe("2026-12-01");
   });
+  it("écarte cours, ateliers et activités récurrentes ; le titre décide de la catégorie", () => {
+    const r = parseParisRecord({ ...rec, title: "Cours de Capoeira Angola", tags: "Danse", lead_text: "Mouvements et musique." }, today);
+    expect(r).toBeNull();
+    expect(explainParisRecord({ ...rec, title: "Atelier d'écriture", tags: "Littérature" }, today).reason).toMatch(/régulière/);
+    const daily = Array.from({ length: 20 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}T14:00:00+01:00`).join(";");
+    expect(explainParisRecord({ ...rec, title: "Séance de cinéma", tags: "Cinéma", date_start: "2026-10-01T14:00:00+01:00", date_end: "2026-12-30T16:00:00+01:00", occurrences: daily }, today).reason).toMatch(/récurrente|série longue/);
+    expect(parseParisRecord({ ...rec, title: "Concert de jazz", tags: "Musique", lead_text: "Une soirée avec projection." }, today)!.category).toBe("musique");
+  });
   it("ignore ce qui n'est pas culturel, passé, trop lointain ou trop long", () => {
     expect(parseParisRecord({ ...rec, title: "Vide-grenier du quartier", tags: "Brocante", lead_text: "Bonnes affaires" }, today)).toBeNull();
     expect(parseParisRecord({ ...rec, date_start: "2026-11-01T20:00:00+01:00", date_end: "2026-11-02T22:00:00+01:00" }, today)).toBeNull();
