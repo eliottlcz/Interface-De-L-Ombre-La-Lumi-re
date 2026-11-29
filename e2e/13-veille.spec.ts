@@ -30,7 +30,7 @@ test("rubrique : sections « du jour » et « 5 à ne pas manquer », onglets Pa
   await expect(page.getByRole("heading", { name: /opportunités du jour/i })).toBeVisible();
   await expect(page.getByRole("button", { name: `Ouvrir la fiche : ${E.top}` }).first()).toBeVisible(); // priorité 1 → sélection
   await expect(page.getByRole("button", { name: `Ouvrir la fiche : ${E.jour}` }).first()).toBeVisible(); // aujourd'hui
-  await expect(page.getByText(/Recherche automatique en attente de configuration/)).toBeVisible(); // honnêteté : pas de clé IA ici
+  await expect(page.getByText(/analyse par IA en attente/)).toBeVisible(); // honnêteté : pas de clé IA ici
   // Europe : onglet distinct
   await expect(page.getByTestId("veille-liste").getByRole("button", { name: `Ouvrir la fiche : ${E.europe}` })).toHaveCount(0);
   await page.getByRole("tab", { name: /Europe/ }).click();
