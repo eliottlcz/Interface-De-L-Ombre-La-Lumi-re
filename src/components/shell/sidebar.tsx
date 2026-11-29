@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { LayoutDashboard, ChartColumn, Users, Clapperboard, CalendarDays, ListChecks, Lightbulb, FolderOpen, HardDrive, ClipboardCheck, Wallet, Film, BellRing, Settings, type LucideIcon } from "lucide-react";
-const ICONS: Record<string, LucideIcon> = { LayoutDashboard, ChartColumn, Users, Clapperboard, CalendarDays, ListChecks, Lightbulb, FolderOpen, HardDrive, ClipboardCheck, Wallet, Film, BellRing, Settings };
+import { LayoutDashboard, ChartColumn, Users, Clapperboard, CalendarDays, ListChecks, Lightbulb, FolderOpen, HardDrive, ImagePlus, ClipboardCheck, Wallet, Film, BellRing, Settings, type LucideIcon } from "lucide-react";
+const ICONS: Record<string, LucideIcon> = { LayoutDashboard, ChartColumn, Users, Clapperboard, CalendarDays, ListChecks, Lightbulb, FolderOpen, HardDrive, ImagePlus, ClipboardCheck, Wallet, Film, BellRing, Settings };
 import { NAV } from "./nav";
 import type { Permission } from "@/lib/auth/permissions";
 
