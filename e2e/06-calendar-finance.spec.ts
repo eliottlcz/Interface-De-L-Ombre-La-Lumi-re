@@ -169,7 +169,7 @@ test("finances : montants invalides refusés, filtres, justificatif joint, Arthu
   await eliott.page.goto("/finances");
   for (const bad of ["0", "-5", "abc"]) {
     await eliott.page.getByRole("button", { name: "Dépense", exact: true }).first().click();
-    await dialog(eliott.page).getByLabel(/montant/i).fill(bad);
+    await dialog(eliott.page).getByPlaceholder("0,00").fill(bad);
     await dialog(eliott.page).getByLabel("Description").fill("Test " + bad);
     await submit(eliott.page, "[role=dialog] form button[type=submit]");
     await expect(eliott.page.locator("[aria-live=polite]")).toContainText(/montant/i);

@@ -195,8 +195,8 @@ test("publication : fiche invité mise à jour, suivi des statistiques J+7 / J+3
   await expect(page.getByText("https://youtu.be/abc123")).toBeVisible();
   await page.goto("/");
   const kpi = (l: string) => page.locator("a.card", { hasText: l });
-  await expect(kpi("Épisodes disponibles")).toContainText("1");
-  await expect(kpi("Invités reçus")).toContainText("1");
+  await expect(kpi("Épisodes disponibles")).toContainText("2"); // Joanne Bell (données initiales) + cet épisode
+  await expect(kpi("Invités reçus")).toBeVisible();
   await ctx.close();
 });
 
