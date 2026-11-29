@@ -11,6 +11,9 @@ export async function loadTasks(where?: SQL): Promise<TaskView[]> {
     episodeTitle: s.episodes.title,
     comments: sql<number>`(select count(*)::int from task_comments c where c.task_id = ${s.tasks.id})`,
     files: sql<number>`(select count(*)::int from attachments a where a.entity_type = 'task' and a.entity_id = ${s.tasks.id})`,
+    stepsTotal: sql<number>`(select count(*)::int from tasks c where c.parent_id = ${s.tasks.id})`,
+    stepsDone: sql<number>`(select count(*)::int from tasks c where c.parent_id = ${s.tasks.id} and c.status = 'termine')`,
+    parentTitle: sql<string | null>`(select p.title from tasks p where p.id = ${s.tasks.parentId})`,
   }).from(s.tasks)
     .leftJoin(s.users, eq(s.users.id, s.tasks.assigneeId))
     .leftJoin(creator, eq(creator.id, s.tasks.createdBy))
@@ -23,6 +26,8 @@ export async function loadTasks(where?: SQL): Promise<TaskView[]> {
     assigneeId: r.t.assigneeId, assigneeName: r.assigneeName, createdById: r.t.createdBy, createdByName: r.createdByName,
     contactId: r.t.contactId, contactName: r.contactName, episodeId: r.t.episodeId, episodeTitle: r.episodeTitle,
     comments: r.comments, files: r.files,
+    kind: r.t.kind as "tache" | "rappel", recurrence: r.t.recurrence, parentId: r.t.parentId, parentTitle: r.parentTitle, isProject: r.t.isProject, pendingOwnerEmail: r.t.pendingOwnerEmail,
+    stepsTotal: r.stepsTotal, stepsDone: r.stepsDone,
   }));
 }
 export async function loadTaskComments(taskId: string) {

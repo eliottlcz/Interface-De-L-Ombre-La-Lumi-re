@@ -3,12 +3,15 @@ import { useMemo, useState } from "react";
 import { Ago } from "@/components/ui";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, List, Columns3, CalendarDays, History, Trash2, Send } from "lucide-react";
-import { Avatar, Badge, Button, ConfirmButton, EmptyState, Modal, PageHeader, Segmented, Select, Tabs, Textarea, useAction, cx } from "@/components/ui";
+import { Avatar, Badge, Button, ConfirmButton, EmptyState, Input, Modal, PageHeader, Segmented, Select, Tabs, Textarea, useAction, cx } from "@/components/ui";
 import { Kanban } from "@/components/kanban";
 import { MonthGrid } from "@/components/month-grid";
 import { Attachments } from "@/components/attachments";
 import { TaskCard, type TaskView, priorityTone } from "@/components/tasks/task-card";
 import { TaskForm, emptyTask, type Opt, type TaskFormValue } from "@/components/tasks/task-form";
+import { ObjectiveCard, type ObjectiveVM } from "@/components/tasks/objective-card";
+import { ProjectCard } from "@/components/tasks/project-card";
+import { createProject } from "@/actions/tasks";
 import { addTaskComment, deleteTask, setTaskStatus, updateTask } from "@/actions/tasks";
 import { PRIORITY, PRIORITY_RANK, TASK_STATUS } from "@/lib/labels";
 import { formatDate, formatDateTime, timeAgo, todayISO } from "@/lib/dates";
@@ -18,10 +21,11 @@ type Detail = { comments: { id: string; body: string; createdAt: string; userNam
 type Props = {
   me: { id: string; name: string }; canEdit: boolean; canDeleteAll: boolean; tasks: TaskView[];
   users: Opt[]; episodes: Opt[]; contacts: Opt[]; openId: string | null; detail: Detail; initialCreate: boolean;
+  objectives: (ObjectiveVM & { ownerId: string | null })[]; prospects: Opt[];
 };
 type View = "liste" | "kanban" | "calendrier" | "historique";
 
-export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes, contacts, openId, detail, initialCreate }: Props) {
+export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes, contacts, openId, detail, initialCreate, objectives, prospects }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -34,6 +38,7 @@ export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes
   const [who, setWho] = useState("");
   const [creating, setCreating] = useState<TaskFormValue | null>(initialCreate ? emptyTask(space === "communes" ? "" : space === "moi" || space === "tout" ? me.id : space) : null);
   const [editing, setEditing] = useState(false);
+  const [newProject, setNewProject] = useState<string | null>(null);
   const [month, setMonth] = useState(todayISO().slice(0, 7));
   const { exec } = useAction();
 
@@ -46,22 +51,25 @@ export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes
 
   const inSpace = (t: TaskView) =>
     space === "moi" ? t.assigneeId === me.id : space === "communes" ? t.assigneeId === null : space === "tout" ? true : t.assigneeId === space;
+  const showProjects = space === "communes" || space === "tout";
   const filtered = useMemo(() => tasks
+    .filter((t) => !t.isProject && !(showProjects && t.parentId))
     .filter(inSpace)
     .filter((t) => !prio || t.priority === prio)
     .filter((t) => !who || (who === "commune" ? t.assigneeId === null : t.assigneeId === who))
     .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [tasks, space, prio, who, me.id]);
+  [tasks, space, prio, who, me.id, showProjects]);
   const open = filtered.filter((t) => t.status !== "termine");
-  const done = tasks.filter(inSpace).filter((t) => t.status === "termine").sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+  const done = tasks.filter((t) => !t.isProject).filter(inSpace).filter((t) => t.status === "termine").sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+  const projects = tasks.filter((t) => t.isProject).sort((a, b) => Number(a.status === "termine") - Number(b.status === "termine") || a.createdAt.localeCompare(b.createdAt));
   const current = openId ? tasks.find((t) => t.id === openId) ?? null : null;
 
   const spaces = [
-    { value: "moi", label: "Mes tâches", count: tasks.filter((t) => t.assigneeId === me.id && t.status !== "termine").length },
+    { value: "moi", label: "Mes tâches", count: tasks.filter((t) => !t.isProject && t.assigneeId === me.id && t.status !== "termine").length },
     ...users.filter((u) => u.id !== me.id).map((u) => ({ value: u.id, label: `Espace ${u.label.split(" ")[0]}`, count: tasks.filter((t) => t.assigneeId === u.id && t.status !== "termine").length })),
-    { value: "communes", label: "Communes", count: tasks.filter((t) => !t.assigneeId && t.status !== "termine").length },
-    { value: "tout", label: "Toutes", count: tasks.filter((t) => t.status !== "termine").length },
+    { value: "communes", label: "En commun", count: tasks.filter((t) => !t.assigneeId && !t.parentId && t.status !== "termine").length },
+    { value: "tout", label: "Toutes", count: tasks.filter((t) => !t.isProject && t.status !== "termine").length },
   ];
   const spaceOwner = space === "moi" ? me.id : space === "communes" || space === "tout" ? (space === "communes" ? "" : me.id) : space;
   const ownerName = users.find((u) => u.id === space)?.label;
@@ -76,12 +84,27 @@ export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes
 
   return (
     <div>
-      <PageHeader eyebrow="Mes missions" title={space === "moi" ? `Les missions de ${me.name.split(" ")[0]}` : space === "communes" ? "Tâches communes" : space === "tout" ? "Toutes les missions" : `Espace ${ownerName?.split(" ")[0] ?? ""}`}
+      <PageHeader eyebrow="Mes missions" title={space === "moi" ? `Les missions de ${me.name.split(" ")[0]}` : space === "communes" ? "En commun" : space === "tout" ? "Toutes les missions" : `Espace ${ownerName?.split(" ")[0] ?? ""}`}
         description={space !== "moi" && space !== "tout" && space !== "communes" ? `Ce que vous créez ici est attribué à ${ownerName?.split(" ")[0]} — il ou elle est prévenu(e) aussitôt.` : "Créez, attribuez, cochez : chaque modification apparaît instantanément chez toute l'équipe."}
         actions={canEdit && <Button variant="gold" onClick={() => setCreating(emptyTask(spaceOwner))}><Plus className="size-4" />Nouvelle tâche</Button>} />
 
       <Tabs value={space} onChange={(v) => { setPickedSpace({ from: urlSpace, to: v }); setParam("espace", v); }} items={spaces} />
 
+      <div className="mt-5" />
+      {objectives.filter((o) => (space === "moi" && o.ownerId === me.id) || (o.ownerId !== null && o.ownerId === space)).map((o) => (
+        <ObjectiveCard key={o.id} o={o} canEdit={canEdit} isMine={o.ownerId === me.id} prospects={prospects} users={users} meId={me.id} />
+      ))}
+      {showProjects && (
+        <section className="mb-6" aria-label="Projets communs">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div className="eyebrow">Projets communs · {projects.length}</div>
+            {canEdit && (newProject === null ? <Button size="sm" onClick={() => setNewProject("")}><Plus className="size-4" />Nouveau projet commun</Button>
+              : <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); exec(() => createProject({ title: newProject }), { onSuccess: () => setNewProject(null) }); }}>
+                  <Input value={newProject} onChange={(e) => setNewProject(e.target.value)} placeholder="Intitulé du projet" aria-label="Intitulé du projet commun" required className="h-9 w-64" />
+                  <Button type="submit" variant="gold" size="sm">Créer</Button><Button type="button" size="sm" variant="ghost" onClick={() => setNewProject(null)}>Annuler</Button></form>)}</div>
+          {projects.length === 0 ? <p className="text-sm text-muted">Aucun projet commun pour l&apos;instant.</p>
+            : <div className="grid gap-3 lg:grid-cols-2">{projects.map((p) => <ProjectCard key={p.id} p={p} steps={tasks.filter((t) => t.parentId === p.id)} users={users} canEdit={canEdit} onOpen={openTask} />)}</div>}
+        </section>
+      )}
       <div className="my-5 flex flex-wrap items-center gap-2">
         <Segmented value={view} onChange={(v) => setParam("vue", v)} items={[
           { value: "liste", label: <span className="inline-flex items-center gap-1"><List className="size-3.5" />Liste</span> },
@@ -160,7 +183,7 @@ export function MissionsView({ me, canEdit, canDeleteAll, tasks, users, episodes
 
       <Modal side open={Boolean(current)} onClose={() => { setEditing(false); setParam("tache", null); }} title={current ? (editing ? "Modifier la tâche" : "Tâche") : ""}>
         {current && (editing
-          ? <TaskForm value={{ id: current.id, title: current.title, description: current.description ?? "", assigneeId: current.assigneeId ?? "", priority: current.priority, status: current.status, dueDate: current.dueDate ?? "", contactId: current.contactId ?? "", episodeId: current.episodeId ?? "" }}
+          ? <TaskForm value={{ id: current.id, title: current.title, description: current.description ?? "", assigneeId: current.assigneeId ?? "", priority: current.priority, status: current.status, dueDate: current.dueDate ?? "", contactId: current.contactId ?? "", episodeId: current.episodeId ?? "", recurrence: current.recurrence, kind: current.kind }}
               users={users} episodes={episodes} contacts={contacts} onDone={() => setEditing(false)} />
           : <TaskDetail t={current} detail={detail} canEdit={canEdit} canDelete={canDeleteAll || current.createdById === me.id}
               onEdit={() => setEditing(true)} onDeleted={() => setParam("tache", null)} />)}

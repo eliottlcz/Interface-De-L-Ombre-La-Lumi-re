@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { consumeTokenAction, describeToken } from "@/actions/auth";
-import { AuthForm, AuthInput } from "../../auth-form";
+import { cookies } from "next/headers";
+import { describeToken } from "@/actions/auth";
+import { LinkForm } from "./link-form";
 
 export const metadata = { title: "Activer mon accès" };
 
@@ -17,16 +18,13 @@ export default async function TokenPage({ params }: { params: Promise<{ token: s
     );
   }
   const invite = info.type === "invitation";
+  let flash: { error?: string; name?: string } = {};
+  try { const raw = (await cookies()).get("dlal_flash")?.value; if (raw) flash = JSON.parse(raw); } catch { /* ignoré */ }
   return (
     <>
       <h1 className="display text-2xl">{invite ? "Bienvenue" : "Nouveau mot de passe"}</h1>
       <p className="mt-2 mb-8 text-sm text-muted">{invite ? `Créez votre accès pour ${info.email}.` : `Compte : ${info.email}`}</p>
-      <AuthForm action={consumeTokenAction} submit={invite ? "Créer mon compte" : "Enregistrer"}>
-        <input type="hidden" name="token" value={token} />
-        {invite && <AuthInput label="Prénom et nom" name="name" defaultValue={info.name ?? ""} required />}
-        <AuthInput label="Mot de passe (10 caractères min., lettres et chiffres)" name="password" type="password" autoComplete="new-password" required minLength={10} />
-        <AuthInput label="Confirmer le mot de passe" name="confirm" type="password" autoComplete="new-password" required />
-      </AuthForm>
+      <LinkForm token={token} invite={invite} defaultName={flash.name ?? info.name ?? ""} error={flash.error} />
     </>
   );
 }

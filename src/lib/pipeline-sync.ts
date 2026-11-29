@@ -35,6 +35,11 @@ export async function setContactPipeline(contactId: string, target: PipelineStat
   if (target === "relance_a_effectuer") patch.nextFollowupAt = c.nextFollowupAt && c.nextFollowupAt <= today ? c.nextFollowupAt : today;
   if (pipelineIndex(target) >= pipelineIndex("reponse_positive")) { patch.responseReceived = true; patch.nextFollowupAt = null; }
   await db.update(s.contacts).set(patch).where(eq(s.contacts.id, contactId));
+  // Premier contact : passer un invité à « contact envoyé » (ou plus loin) enregistre le premier échange → suivi de l'objectif quotidien
+  if (pipelineIndex(from) < pipelineIndex("contact_envoye") && pipelineIndex(target) >= pipelineIndex("contact_envoye")) {
+    const [dejaContacte] = await db.select({ id: s.contactInteractions.id }).from(s.contactInteractions).where(and(eq(s.contactInteractions.contactId, contactId), eq(s.contactInteractions.type, "mail_envoye"))).limit(1);
+    if (!dejaContacte && !opts.historical) await db.insert(s.contactInteractions).values({ contactId, userId: actor.id, type: "mail_envoye", subject: "Premier contact" });
+  }
   if (from !== target) {
     await db.insert(s.contactInteractions).values({ contactId, userId: actor.id, type: "changement_statut", subject: `${PIPELINE_LABEL[from]} → ${PIPELINE_LABEL[target]}` });
     await audit({ userId: actor.id, action: "contact.statut", entityType: "contact", entityId: contactId, summary: `${name} → ${PIPELINE_LABEL[target]}` });

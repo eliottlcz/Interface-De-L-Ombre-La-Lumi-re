@@ -71,10 +71,10 @@ export function Field({ label, hint, children, className, required, controlId }:
     </div>
   );
 }
-export function Checkbox({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: React.ReactNode; disabled?: boolean }) {
+export function Checkbox({ checked, onChange, label, disabled, ariaLabel }: { checked: boolean; onChange: (v: boolean) => void; label?: React.ReactNode; disabled?: boolean; ariaLabel?: string }) {
   return (
     <label className={clsx("inline-flex items-center gap-3 cursor-pointer select-none touch-lg", disabled && "opacity-50 pointer-events-none")}>
-      <span role="checkbox" aria-checked={checked} tabIndex={0}
+      <span role="checkbox" aria-checked={checked} aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)} tabIndex={0}
         onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); onChange(!checked); } }}
         onClick={(e) => { e.preventDefault(); onChange(!checked); }}
         className={clsx("flex size-5 shrink-0 items-center justify-center rounded-[5px] border transition",

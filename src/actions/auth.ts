@@ -6,6 +6,7 @@ import { db, schema } from "@/lib/db";
 import { createSession, destroySession, clientInfo, getCurrentUser } from "@/lib/auth/session";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/password";
 import { attemptLogin } from "@/lib/auth/login";
+import { consumeToken, findToken } from "@/lib/auth/consume-token";
 import { randomToken, sha256 } from "@/lib/crypto";
 import { audit } from "@/lib/audit";
 import { appUrl, mailLayout, sendMail } from "@/lib/mail";
@@ -62,47 +63,14 @@ export async function createResetToken(userId: string, email: string, createdBy:
   return { link: appUrl(`/lien/${token}`) };
 }
 
-async function findToken(token: string) {
-  const [t] = await db.select().from(schema.authTokens)
-    .where(and(eq(schema.authTokens.tokenHash, sha256(token)), isNull(schema.authTokens.usedAt), gt(schema.authTokens.expiresAt, new Date()))).limit(1);
-  return t ?? null;
-}
 export async function describeToken(token: string) {
   const t = await findToken(token);
   return t ? { type: t.type, email: t.email, name: t.name } : null;
 }
 
-/** Utilisation d'un lien : invitation (création du compte) ou réinitialisation. */
+/** Utilisation d'un lien (action serveur conservée pour compatibilité) : la page utilise désormais le formulaire classique /api/lien. */
 export async function consumeTokenAction(_: FormState, form: FormData): Promise<FormState> {
-  const token = String(form.get("token") ?? "");
-  const password = String(form.get("password") ?? "");
-  const confirm = String(form.get("confirm") ?? "");
-  const t = await findToken(token);
-  if (!t) return fail("Ce lien est invalide ou a expiré. Demandez-en un nouveau.", form);
-  const problem = passwordProblem(password);
-  if (problem) return fail(problem, form, ["name"]);
-  if (password !== confirm) return fail("Les deux mots de passe ne correspondent pas.", form, ["name"]);
-  const passwordHash = await hashPassword(password);
-
-  let userId: string;
-  if (t.type === "invitation") {
-    const name = String(form.get("name") ?? "").trim() || t.name || t.email;
-    const existing = await db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${t.email.toLowerCase()}`).limit(1);
-    if (existing[0]) return fail("Un compte existe déjà pour cette adresse.", form, ["name"]);
-    const [u] = await db.insert(schema.users).values({ email: t.email.toLowerCase(), name, role: t.role ?? "collaborateur", passwordHash }).returning();
-    userId = u.id;
-    await audit({ userId, action: "utilisateur.invitation_acceptee", entityType: "user", entityId: userId, summary: `${name} a rejoint l'équipe (${t.role})`, sensitive: true });
-  } else {
-    userId = t.userId!;
-    await db.update(schema.users).set({ passwordHash, updatedAt: new Date() }).where(eq(schema.users.id, userId));
-    // Déconnecte toutes les sessions existantes après changement de mot de passe
-    await db.delete(schema.sessions).where(eq(schema.sessions.userId, userId));
-    await audit({ userId, action: "auth.mot_de_passe_reinitialise", entityType: "user", entityId: userId, summary: "Mot de passe réinitialisé", sensitive: true });
-  }
-  await db.update(schema.authTokens).set({ usedAt: new Date() }).where(eq(schema.authTokens.id, t.id));
-  const { ip, userAgent } = await clientInfo();
-  await db.insert(schema.loginEvents).values({ email: t.email.toLowerCase(), userId, success: true, ip, userAgent, reason: t.type === "invitation" ? "premiere_connexion_invitation" : "apres_reinitialisation" });
-  await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, userId));
-  await createSession(userId);
+  const r = await consumeToken(String(form.get("token") ?? ""), String(form.get("name") ?? ""), String(form.get("password") ?? ""), String(form.get("confirm") ?? ""));
+  if (!r.ok) return fail(r.error, form, ["name"]);
   redirect("/");
 }

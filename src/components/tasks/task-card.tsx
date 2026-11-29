@@ -12,6 +12,7 @@ export type TaskView = {
   assigneeId: string | null; assigneeName: string | null; createdById: string | null; createdByName: string | null;
   contactId: string | null; contactName: string | null; episodeId: string | null; episodeTitle: string | null;
   comments: number; files: number;
+  kind: "tache" | "rappel"; recurrence: string; parentId: string | null; parentTitle: string | null; isProject: boolean; pendingOwnerEmail: string | null; stepsTotal: number; stepsDone: number;
 };
 
 export function priorityTone(p: TaskView["priority"]) {
@@ -25,7 +26,7 @@ export function TaskCard({ t, onOpen, canEdit, compact }: { t: TaskView; onOpen:
     <div className={clsx("group rounded-xl border bg-night p-3 transition hover:border-line-strong", late ? "border-alert/40" : "border-line")}>
       <div className="flex items-start gap-3">
         <span onPointerDown={(e) => e.stopPropagation()}>
-          <Checkbox checked={t.status === "termine"} disabled={!canEdit} onChange={(v) => exec(() => setTaskStatus(t.id, v ? "termine" : "a_faire"), { success: v ? "Une de plus dans la lumière ✓" : "Tâche rouverte" })} />
+          <Checkbox ariaLabel={`Terminer : ${t.title}`} checked={t.status === "termine"} disabled={!canEdit} onChange={(v) => exec(() => setTaskStatus(t.id, v ? "termine" : "a_faire"), { success: v ? "Une de plus dans la lumière ✓" : "Tâche rouverte" })} />
         </span>
         <button onClick={onOpen} className="min-w-0 flex-1 text-left">
           <div className={clsx("text-[14px] font-medium leading-snug", t.status === "termine" && "text-muted line-through")}>{t.title}</div>

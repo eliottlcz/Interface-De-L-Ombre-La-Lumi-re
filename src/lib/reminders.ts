@@ -4,6 +4,7 @@ import { db, schema as s } from "@/lib/db";
 import { can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { addDaysISO, todayISO, diffDaysISO, utcToParis } from "@/lib/dates";
+import { loadObjectives } from "@/lib/objectives";
 import { CONTENT_KIND, EPISODE_STAGE, GUEST_DOC_KIND, GUEST_DOC_STATUS, PRIORITY } from "@/lib/labels";
 
 import { REMINDER_LABEL as _RL, type Reminder, type Urgency, type ReminderKind } from "@/lib/reminder-labels";
@@ -67,9 +68,10 @@ export async function getReminders(user: CurrentUser): Promise<Reminder[]> {
       if ((e.stage === "habillage" || e.stage === "programmation") && !e.publishedAt)
         push({ key: `pub:${e.id}`, kind: "publication", title: `Programmer — ${label}`, detail: EPISODE_STAGE[e.stage], date: e.plannedPublishDate, ownerId: e.producerId, href: `/production/${e.id}` });
     }
-    const cts = await db.select().from(s.contents).where(inArray(s.contents.status, ["a_produire", "en_montage", "a_valider"]));
+    const cts = await db.select().from(s.contents).where(inArray(s.contents.status, ["a_produire", "en_montage", "a_valider", "a_publier"]));
     for (const c of cts) {
-      if (c.status === "a_valider") push({ key: `cv:${c.id}`, kind: "validation", title: `Valider — ${c.title}`, detail: CONTENT_KIND[c.kind], date: c.plannedDate, ownerId: c.ownerId, href: c.episodeId ? `/production/${c.episodeId}#contenus` : "/contenus" });
+      if (c.status === "a_publier") push({ key: `cd:${c.id}`, kind: "diffusion", title: c.title, detail: `${CONTENT_KIND[c.kind]} · publication à effectuer`, date: c.plannedDate, ownerId: c.ownerId, href: c.episodeId ? `/production/${c.episodeId}#contenus` : "/contenus" });
+      else if (c.status === "a_valider") push({ key: `cv:${c.id}`, kind: "validation", title: `Valider — ${c.title}`, detail: CONTENT_KIND[c.kind], date: c.plannedDate, ownerId: c.ownerId, href: c.episodeId ? `/production/${c.episodeId}#contenus` : "/contenus" });
       else if (c.plannedDate && c.plannedDate <= in14) push({ key: `cp:${c.id}`, kind: "publication", title: c.title, detail: `${CONTENT_KIND[c.kind]} · à programmer`, date: c.plannedDate, ownerId: c.ownerId, href: c.episodeId ? `/production/${c.episodeId}#contenus` : "/contenus" });
     }
     const docs = await db.select({ d: s.guestDocuments, c: s.contacts }).from(s.guestDocuments)
@@ -81,11 +83,20 @@ export async function getReminders(user: CurrentUser): Promise<Reminder[]> {
   }
 
   if (can(user, "taches.voir")) {
-    const ts = await db.select().from(s.tasks).where(and(ne(s.tasks.status, "termine"), lte(s.tasks.dueDate, in14)));
+    const ts = await db.select().from(s.tasks).where(and(ne(s.tasks.status, "termine"), ne(s.tasks.kind, "rappel"), eq(s.tasks.isProject, false), lte(s.tasks.dueDate, in14)));
     for (const t of ts) {
       const late = t.dueDate! < today;
       push({ key: `task:${t.id}`, kind: late ? "tache_retard" : "tache_echeance", title: t.title, detail: `Priorité ${PRIORITY[t.priority].toLowerCase()}`, date: t.dueDate, ownerId: t.assigneeId, href: `/missions?tache=${t.id}` });
     }
+  }
+
+  if (can(user, "taches.voir")) {
+    // Rappels persistants : visibles tant qu'ils ne sont pas validés, avec ou sans échéance
+    const rs = await db.select().from(s.tasks).where(and(eq(s.tasks.kind, "rappel"), ne(s.tasks.status, "termine")));
+    for (const t of rs) push({ key: `rappel:${t.id}`, kind: "rappel", title: t.title, detail: t.assigneeId ? undefined : "Pour toute l'équipe", date: t.dueDate, ownerId: t.assigneeId, href: `/missions?tache=${t.id}` });
+    // Objectifs quotidiens non atteints (suivi automatique depuis le CRM)
+    const objs = await loadObjectives();
+    for (const o of objs) if (o.ownerId && !o.reached) push({ key: `obj:${o.id}`, kind: "objectif", title: o.title, detail: `${o.today} / ${o.target} aujourd'hui`, date: todayISO(), ownerId: o.ownerId, href: "/missions" });
   }
 
   if (can(user, "finances.voir")) {
