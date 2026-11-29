@@ -62,7 +62,7 @@ export function ChecklistCard({ cl, canEdit, episodes }: { cl: ChecklistView; ca
         <>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); exec(() => addChecklistItem(cl.id, newItem), { onSuccess: () => setNewItem("") }); }}>
             <Input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="Ajouter un élément…" className="h-9" />
-            <Button size="sm" type="submit" disabled={!newItem.trim()} loading={pending}><Plus className="size-4" /></Button>
+            <Button size="sm" type="submit" disabled={!newItem.trim()} loading={pending} aria-label="Ajouter ce point à la checklist" title="Ajouter ce point à la checklist"><Plus className="size-4" /></Button>
           </form>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
             <Button size="sm" variant="ghost" onClick={() => setEditMode(!editMode)}><Pencil className="size-3.5" />{editMode ? "Terminer" : "Modifier"}</Button>

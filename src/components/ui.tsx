@@ -167,7 +167,7 @@ export function Segmented<T extends string>({ value, onChange, items }: { value:
   return (
     <div className="inline-flex rounded-full border border-line bg-night p-1">
       {items.map((it) => (
-        <button key={it.value} onClick={() => onChange(it.value)}
+        <button key={it.value} onClick={() => onChange(it.value)} aria-label={textOf(it.label).trim() || undefined} aria-pressed={value === it.value}
           className={clsx("touch-lg rounded-full px-3 h-8 text-xs font-semibold transition", value === it.value ? "bg-cream text-black" : "text-muted hover:text-cream")}>
           {it.label}
         </button>
@@ -253,13 +253,26 @@ export function useAction() {
 }
 
 /** Bouton avec confirmation (actions importantes ou irréversibles). */
-export function ConfirmButton({ onConfirm, children, message, variant = "danger", size, confirmLabel = "Confirmer", disabled }: {
-  onConfirm: () => void; children: React.ReactNode; message: string; variant?: BtnVariant; size?: "sm" | "md"; confirmLabel?: string; disabled?: boolean;
+
+/** Texte contenu dans un nœud React (y compris le texte masqué par CSS sur petit écran) : sert à nommer les boutons. */
+export function textOf(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement(node)) return textOf((node.props as { children?: React.ReactNode }).children);
+  return "";
+}
+
+export function ConfirmButton({ onConfirm, children, message, variant = "danger", size, confirmLabel = "Confirmer", disabled, label }: {
+  onConfirm: () => void; children: React.ReactNode; message: string; variant?: BtnVariant; size?: "sm" | "md"; confirmLabel?: string; disabled?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Bouton à icône seule : son nom accessible est la question de confirmation (« Supprimer « X » »), sauf libellé explicite.
+  const iconOnly = textOf(children).trim() === "";
+  const nom = label ?? (iconOnly ? message.replace(/\s*\?\s*$/, "") : undefined);
   return (
     <>
-      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)} disabled={disabled}>{children}</Button>
+      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)} disabled={disabled} aria-label={nom} title={nom}>{children}</Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Confirmation">
         <p className="text-soft leading-relaxed">{message}</p>
         <div className="mt-6 flex justify-end gap-2">

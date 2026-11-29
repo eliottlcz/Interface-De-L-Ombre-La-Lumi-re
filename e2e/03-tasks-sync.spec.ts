@@ -157,7 +157,7 @@ test("suppression : Arthur ne peut supprimer que ses propres tâches (contrôle 
   arthur.page.on("request", (rq) => { const id = rq.headers()["next-action"]; if (id && rq.method() === "POST") { actionId = id; argBody = rq.postData() ?? ""; } });
   await arthur.page.goto("/missions");
   await taskCard(arthur.page, own).getByRole("button").first().click();
-  await dialog(arthur.page).getByRole("button", { name: /supprimer/i }).click();
+  await dialog(arthur.page).getByRole("button", { name: /^supprimer$/i }).click();
   await dialog(arthur.page).getByRole("button", { name: /^confirmer$/i }).click();
   await expect.poll(() => actionId, { timeout: 15_000 }).not.toBe("");
   await expect(arthur.page.getByText(own, { exact: true })).toHaveCount(0);
@@ -168,7 +168,7 @@ test("suppression : Arthur ne peut supprimer que ses propres tâches (contrôle 
   const [byArthur] = await db`select id from tasks where title = ${t1}`; // créée par Arthur
   await arthur.page.goto("/missions?espace=tout&tache=" + victim.id);
   await expect(dialog(arthur.page).getByText(t2)).toBeVisible();
-  await expect(dialog(arthur.page).getByRole("button", { name: /supprimer/i })).toHaveCount(0);
+  await expect(dialog(arthur.page).getByRole("button", { name: /^supprimer$/i })).toHaveCount(0);
 
   // Rejeu forcé de l'action de suppression avec l'id de la tâche d'Eliott (contourne l'interface)
   const forged = argBody.replace(/\["[0-9a-f-]{36}"\]/, `["${victim.id}"]`);
@@ -180,7 +180,7 @@ test("suppression : Arthur ne peut supprimer que ses propres tâches (contrôle 
   expect(still.n).toBe(1); // la tâche d'Eliott existe toujours
   // Eliott (administrateur) peut supprimer même la tâche créée par Arthur
   await eliott.page.goto("/missions?espace=tout&tache=" + byArthur.id);
-  await expect(dialog(eliott.page).getByRole("button", { name: /supprimer/i })).toBeVisible();
+  await expect(dialog(eliott.page).getByRole("button", { name: /^supprimer$/i })).toBeVisible();
   const [aud] = await db`select count(*)::int as n from audit_log where action = 'tache.suppression'`;
   expect(aud.n).toBeGreaterThanOrEqual(1); // suppression journalisée
   await db.end();

@@ -37,7 +37,7 @@ export function DrivePanel({ target, id, folderId, folderUrl, connected, canEdit
             {target === "episode" && <Button variant="gold" disabled={!connected} loading={pending} onClick={() => exec(() => createDriveFolderForEpisode(id))}><FolderPlus className="size-4" />Créer le dossier de l&apos;épisode</Button>}
             <div className="flex gap-2">
               <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Coller le lien d'un dossier existant" />
-              <Button disabled={!link} onClick={() => exec(() => linkDriveFolder(target, id, link), { onSuccess: () => setLink("") })}><Link2 className="size-4" /></Button>
+              <Button disabled={!link} onClick={() => exec(() => linkDriveFolder(target, id, link), { onSuccess: () => setLink("") })} aria-label="Associer ce dossier Drive" title="Associer ce dossier Drive"><Link2 className="size-4" /></Button>
             </div>
           </>
         )}
