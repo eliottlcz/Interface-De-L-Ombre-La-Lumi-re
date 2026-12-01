@@ -116,6 +116,7 @@ test("facture du studio Joanne Bell : rappel persistant sur l'espace d'Arthur, p
   const [a] = await q(`select id from users where email = 'arthur@test.local'`);
   const [e] = await q(`select id from users where email = 'eliott@test.local'`);
   await q(`delete from finance_documents where title like '%(test)%'`);
+  await q(`update users set permission_overrides = '{"finances.voir": true, "finances.modifier": true}'::jsonb where email = 'arthur@test.local'`); // Arthur peut joindre la facture
   const arthur = await session(browser, "arthur");
   const eliott = await session(browser, "eliott");
   await eliott.page.goto("/finances");
@@ -153,6 +154,7 @@ test("facture du studio Joanne Bell : rappel persistant sur l'espace d'Arthur, p
   void e;
   await q(`delete from attachments where filename = 'facture-test.pdf'`);
   await q(`delete from finance_documents where title like '%(test)%'`);
+  await q(`update users set permission_overrides = '{}'::jsonb where email = 'arthur@test.local'`);
   await eliott.ctx.close(); await arthur.ctx.close();
 });
 

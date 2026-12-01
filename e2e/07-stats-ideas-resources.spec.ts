@@ -182,7 +182,7 @@ test("ressources : charte officielle affichée, modèle de message copiable, res
   expect(await eliott.page.evaluate(() => navigator.clipboard.readText())).toContain("Bonjour {prénom}");
   await dialog(eliott.page).getByRole("button", { name: "Fermer" }).click();
   // ressource restreinte
-  await eliott.page.getByRole("tab", { name: /documents/i }).click();
+  await eliott.page.getByRole("tab", { name: /^Documents administratifs/ }).click();
   await eliott.page.getByRole("button", { name: /ajouter une ressource/i }).first().click();
   await dialog(eliott.page).getByLabel("Catégorie").selectOption("Contrats");
   await dialog(eliott.page).getByLabel("Titre").fill("Contrat prestataire montage");
@@ -191,13 +191,13 @@ test("ressources : charte officielle affichée, modèle de message copiable, res
   await submit(eliott.page, "[role=dialog] form button[type=submit]");
   await expect.poll(async () => (await one(`select restricted from resources where title = 'Contrat prestataire montage'`)).restricted).toBe(true);
   await eliott.page.goto("/ressources");
-  await eliott.page.getByRole("tab", { name: /documents/i }).click();
+  await eliott.page.getByRole("tab", { name: /^Documents administratifs/ }).click();
   await expect(eliott.page.getByText("Contrat prestataire montage")).toBeVisible();
   await eliott.page.goto("/drive");
   await expect(eliott.page.getByText("Contrat prestataire montage")).toBeVisible(); // lien Drive listé pour Eliott
   // Arthur : ni liste, ni recherche, ni page Drive
   await arthur.page.goto("/ressources");
-  await arthur.page.getByRole("tab", { name: /documents/i }).click();
+  await arthur.page.getByRole("tab", { name: /^Documents administratifs/ }).click();
   await expect(arthur.page.getByText("Contrat prestataire montage")).toHaveCount(0);
   await expect(arthur.page.getByRole("tab", { name: /communication/i })).toBeVisible();
   await arthur.page.getByRole("tab", { name: /communication/i }).click();
