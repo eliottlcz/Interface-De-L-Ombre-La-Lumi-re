@@ -184,7 +184,7 @@ test("ressources : charte officielle affichée, modèle de message copiable, res
   // ressource restreinte
   await eliott.page.getByRole("tab", { name: /^Documents administratifs/ }).click();
   await eliott.page.getByRole("button", { name: /ajouter une ressource/i }).first().click();
-  await dialog(eliott.page).getByLabel("Catégorie").selectOption("Contrats");
+  await dialog(eliott.page).getByLabel("Catégorie").selectOption("Contrat");
   await dialog(eliott.page).getByLabel("Titre").fill("Contrat prestataire montage");
   await dialog(eliott.page).getByLabel("Lien (Google Drive, Canva…)").fill("https://docs.google.com/document/d/contrat-test/edit");
   await eliott.page.getByText(/ressource restreinte/i).click();

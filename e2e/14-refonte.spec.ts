@@ -174,8 +174,8 @@ test("ressources : nouvelles rubriques, ajout d'un fichier téléchargeable (min
   const [att] = await q(`select id from attachments where filename = 'logo-tile.png' order by created_at desc limit 1`);
   const res = await page.request.get(`/api/attachments/${att.id}`);
   expect(res.status()).toBe(200); expect(res.headers()["content-type"]).toContain("image/png");
-  await page.goto("/miniatures");
-  await expect(page.getByText(/introuvable|404/i).first()).toBeVisible();
+  const r = await page.goto("/miniatures");
+  expect(r?.status()).toBe(404); // le studio de miniatures n'existe plus
   await expect(page.getByRole("link", { name: "Miniatures", exact: true })).toHaveCount(0);
   await q(`delete from attachments where filename = 'logo-tile.png' and entity_type = 'resource'`);
   await q(`delete from resources where title like '%(test)%'`);

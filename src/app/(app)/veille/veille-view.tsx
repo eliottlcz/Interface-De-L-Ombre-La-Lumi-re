@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Bell, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, Link2Off, MapPin, Plus, Radar, RefreshCw, Star, Ticket, Trash2, UserPlus, Users } from "lucide-react";
-import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Segmented, Select, Tabs, Textarea, ConfirmButton, useAction, cx } from "@/components/ui";
+import { Ago, Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Segmented, Select, Tabs, Textarea, ConfirmButton, useAction, cx } from "@/components/ui";
 import { addWatchMetContact, addWatchToCalendar, createWatchOpportunity, createWatchTask, deleteWatchEvent, removeWatchLink, runVeilleNow, saveWatchEvent, setAccreditationWorkflow, updateWatchState, type WatchEventInput } from "@/actions/veille";
 import { ACCRED_STATUS_LABEL, ACCRED_WORKFLOW_LABEL, ATTENDEES_LABEL, deadlineDays, inHorizon, SECTION_LABEL, sectionOf, topPicks, WATCH_CATEGORIES, WORKFLOW_LABEL, type Horizon, type Section } from "@/lib/veille-core";
 import type { WatchPerson, WatchScores, WatchSource } from "@/lib/db/schema";
-import { formatDate, timeAgo } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
 
 export type WatchRow = {
   id: string; scope: "paris" | "europe"; title: string; description: string | null; category: string; startsOn: string; startsTime: string | null; endsOn: string | null;
@@ -102,12 +102,12 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
 
       <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1"><CheckCircle2 className="size-3.5 text-ok" />Flux officiel « Que faire à Paris » (Ville de Paris, données ouvertes) actualisé chaque matin · saisies de l&apos;équipe · fiches sourcées</span>
-        <span>{lastSuccessAt ? `Dernière actualisation réussie : ${timeAgo(lastSuccessAt)}` : "Aucune actualisation réussie pour l'instant"}</span>
+        <span>{lastSuccessAt ? <>Dernière actualisation réussie : <Ago value={lastSuccessAt} /></> : "Aucune actualisation réussie pour l'instant"}</span>
       </p>
       {runs.length > 0 && (
         <details className="mb-5 rounded-xl border border-line bg-panel p-4" data-testid="veille-journal">
           <summary className="cursor-pointer text-sm text-soft">Journal des recherches ({runs.length} dernières){errors.length > 0 && <span className="ml-2 text-alert">· {errors.length} erreur(s) récente(s)</span>}</summary>
-          <ul className="mt-3 flex flex-col gap-1.5 text-xs">{runs.map((r) => <li key={r.id} className="flex flex-wrap gap-x-2"><Badge tone={r.status === "succes" ? "ok" : r.status === "erreur" ? "alert" : "muted"}>{r.status === "succes" ? "OK" : r.status === "erreur" ? "Erreur" : "En cours"}</Badge><span className="text-soft">{r.job}</span><span className="text-muted">{timeAgo(r.at)}</span><span className="basis-full text-muted">{r.message}</span></li>)}</ul>
+          <ul className="mt-3 flex flex-col gap-1.5 text-xs">{runs.map((r) => <li key={r.id} className="flex flex-wrap gap-x-2"><Badge tone={r.status === "succes" ? "ok" : r.status === "erreur" ? "alert" : "muted"}>{r.status === "succes" ? "OK" : r.status === "erreur" ? "Erreur" : "En cours"}</Badge><span className="text-soft">{r.job}</span><span className="text-muted"><Ago value={r.at} /></span><span className="basis-full text-muted">{r.message}</span></li>)}</ul>
         </details>
       )}
 
@@ -289,7 +289,7 @@ function Fiche({ e, today, contacts, canEdit, canCalendar, canTask, canCrm, onEd
       <div>
         <div className="eyebrow mb-2">Sources</div>
         {e.sources.length === 0 ? <p className="text-sm text-muted">Aucune source enregistrée.</p> : <ul className="flex flex-col gap-1 text-sm">{e.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-gold"><ExternalLink className="size-3.5 shrink-0" />{s.title || s.url}</a></li>)}</ul>}
-        <p className="mt-1 text-[11px] text-muted">Dernière vérification : {timeAgo(e.lastCheckedAt)}</p>
+        <p className="mt-1 text-[11px] text-muted">Dernière vérification : <Ago value={e.lastCheckedAt} /></p>
       </div>
 
       {canEdit && (
