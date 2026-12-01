@@ -35,7 +35,7 @@ export function ObjectiveCard({ o, canEdit, isMine, prospects, users, meId }: { 
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-panel-2" role="progressbar" aria-valuenow={o.today} aria-valuemin={0} aria-valuemax={o.target} aria-label="Progression de l'objectif du jour">
         <div className="h-full rounded-full bg-gold transition-all" style={{ width: `${Math.min(100, (o.today / o.target) * 100)}%` }} />
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-[1fr_auto]">
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <div className="mb-1.5 text-xs text-muted">Invités démarchés aujourd&apos;hui</div>
           {o.contactsToday.length === 0
