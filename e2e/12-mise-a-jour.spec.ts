@@ -82,3 +82,26 @@ test("studio de miniatures : import d'une image et téléchargement", async ({ b
   expect(dl.suggestedFilename()).toBe("miniature.png");
   await eliott.ctx.close();
 });
+
+test("refus : « Réponse négative » clôt la fiche (archivée, plus de relance), sans passer l'invité en « réponse positive »", async ({ browser }) => {
+  const [u] = await q(`select id from users where email = 'eliott@test.local'`);
+  const [c] = await q(`insert into contacts (first_name, last_name, category, pipeline_status, owner_id, next_followup_at, last_contact_at) values ('Refus', 'Test (test)', 'mail_envoye', 'en_attente_reponse', '${u.id}', '${new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)}', now()) returning id`);
+  const eliott = await session(browser, "eliott");
+  await eliott.page.goto("/crm/" + c.id);
+  await eliott.page.getByRole("button", { name: "Enregistrer un échange" }).first().click();
+  const d = eliott.page.getByRole("dialog");
+  await d.getByLabel("Type d'échange").selectOption("reponse");
+  await d.getByLabel(/Réponse négative \(refus\)/).click();
+  await d.getByLabel("Détails").fill("Merci pour la proposition, je préfère ne pas être filmé.");
+  await d.getByRole("button", { name: "Enregistrer" }).click();
+  await expect.poll(async () => (await q(`select archived_at is not null as a from contacts where id = '${c.id}'`))[0].a).toBe(true);
+  const [r] = await q(`select pipeline_status, next_followup_at, response_received, notes from contacts where id = '${c.id}'`);
+  expect(r.pipeline_status).toBe("en_attente_reponse"); // pas de « réponse positive »
+  expect(r.next_followup_at).toBeNull(); expect(r.response_received).toBe(true); expect(r.notes).toMatch(/^REFUS — /);
+  const [h] = await q(`select subject, body from contact_interactions where contact_id = '${c.id}' and type = 'reponse'`);
+  expect(h.subject).toBe("Réponse négative"); expect(h.body).toContain("préfère ne pas être filmé");
+  await eliott.page.goto("/a-ne-pas-oublier");
+  await expect(eliott.page.getByText(/Relancer Refus/i)).toHaveCount(0); // plus aucun rappel pour cette fiche
+  await q(`delete from contacts where id = '${c.id}'`);
+  await eliott.ctx.close();
+});

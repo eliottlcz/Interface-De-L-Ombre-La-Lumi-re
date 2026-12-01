@@ -122,6 +122,8 @@ const InteractionInput = z.object({
   occurredOn: optDate,
   nextFollowupAt: optDate,
   nextAction: optStr(500),
+  /** Réponse négative : la fiche est close (relances supprimées, archivée) et l'invité n'avance pas. */
+  refus: z.boolean().optional(),
 });
 
 /** Enregistre un échange et met à jour automatiquement la fiche (catégorie, relances…). */
@@ -133,9 +135,14 @@ export async function logInteraction(contactId: string, input: z.input<typeof In
     if (!c) userError("Contact introuvable");
     const day = v.occurredOn ?? todayISO();
     const occurredAt = parisToUtc(day, "12:00");
-    await db.insert(s.contactInteractions).values({ contactId, userId: u.id, type: v.type, subject: v.subject, body: v.body, occurredAt });
+    const declined = v.type === "reponse" && v.refus === true;
+    await db.insert(s.contactInteractions).values({ contactId, userId: u.id, type: v.type, subject: declined ? (v.subject ?? "Réponse négative") : v.subject, body: v.body, occurredAt });
     const patch: Partial<typeof s.contacts.$inferInsert> = { updatedAt: new Date(), nextAction: v.nextAction ?? c.nextAction };
-    if (v.type === "mail_envoye") {
+    if (declined) {
+      const marker = "REFUS — ";
+      Object.assign(patch, { responseReceived: true, lastContactAt: occurredAt, nextFollowupAt: null, nextAction: null, archivedAt: c.archivedAt ?? new Date(),
+        notes: c.notes?.startsWith(marker) ? c.notes : `${marker}${v.subject ?? "a décliné la proposition"} (${day.split("-").reverse().join("/")})\n${c.notes ?? ""}`.trim() });
+    } else if (v.type === "mail_envoye") {
       Object.assign(patch, { lastContactAt: occurredAt, lastEmailSubject: v.subject ?? c.lastEmailSubject, category: c.category === "invite_recu" ? c.category : "mail_envoye", nextFollowupAt: v.nextFollowupAt ?? addDaysISO(day, 7), responseReceived: false });
     } else if (v.type === "relance") {
       Object.assign(patch, { lastContactAt: occurredAt, followupCount: c.followupCount + 1, category: c.category === "invite_recu" ? c.category : "a_relancer", nextFollowupAt: v.nextFollowupAt ?? addDaysISO(day, 7) });
@@ -148,12 +155,12 @@ export async function logInteraction(contactId: string, input: z.input<typeof In
     const avance = c.category !== "invite_recu";
     if (avance && v.type === "mail_envoye") { patch.pipelineStatus = c.pipelineStatus === "a_demarcher" ? "contact_envoye" : c.pipelineStatus === "relance_a_effectuer" ? "en_attente_reponse" : c.pipelineStatus; }
     if (avance && v.type === "relance") patch.pipelineStatus = "en_attente_reponse";
-    if (avance && v.type === "reponse") patch.pipelineStatus = "reponse_positive";
+    if (avance && v.type === "reponse" && !declined) patch.pipelineStatus = "reponse_positive";
     await db.update(s.contacts).set(patch).where(eq(s.contacts.id, contactId));
     if (v.type === "relance" && c.ownerId && c.ownerId !== u.id)
       await notify({ userIds: [c.ownerId], type: "relance", title: `${u.name} a relancé ${c.firstName} ${c.lastName}`.trim(), link: `/crm/${contactId}`, actorId: u.id });
     await audit({ userId: u.id, action: "contact.echange", entityType: "contact", entityId: contactId, summary: `Échange (${v.type}) avec ${c.firstName} ${c.lastName}` });
-    return { ok: true as const, message: v.type === "relance" ? "Relance enregistrée — prochaine relance programmée" : "Échange enregistré" };
+    return { ok: true as const, message: declined ? "Refus enregistré — fiche close et archivée, plus de relance" : v.type === "relance" ? "Relance enregistrée — prochaine relance programmée" : "Échange enregistré" };
   });
 }
 

@@ -197,13 +197,14 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
 
 function InteractionForm({ contactId, onDone }: { contactId: string; onDone: () => void }) {
   const { pending, exec } = useAction();
-  const [v, setV] = useState({ type: "mail_envoye", subject: "", body: "", occurredOn: todayISO(), nextFollowupAt: "", nextAction: "" });
+  const [v, setV] = useState({ type: "mail_envoye", subject: "", body: "", occurredOn: todayISO(), nextFollowupAt: "", nextAction: "", refus: false });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   return (
     <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); exec(() => logInteraction(contactId, v as Parameters<typeof logInteraction>[1]), { onSuccess: onDone }); }}>
       <Field label="Type d'échange"><Select value={v.type} onChange={set("type")}>{Object.entries(INTERACTION_TYPE).filter(([k]) => k !== "changement_statut").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
       <Field label="Date"><Input type="date" value={v.occurredOn} onChange={set("occurredOn")} /></Field>
       <Field label={v.type === "mail_envoye" ? "Objet du mail" : "Résumé"} className="sm:col-span-2"><Input value={v.subject} onChange={set("subject")} /></Field>
+      {v.type === "reponse" && <div className="sm:col-span-2"><Checkbox checked={v.refus} onChange={(x) => setV({ ...v, refus: x })} label="Réponse négative (refus) : clore la fiche — plus de relance, fiche archivée" /></div>}
       <Field label="Détails" className="sm:col-span-2"><Textarea rows={3} value={v.body} onChange={set("body")} /></Field>
       <Field label="Prochaine relance" hint={["mail_envoye", "relance"].includes(v.type) ? "Par défaut : dans 7 jours" : undefined}><Input type="date" value={v.nextFollowupAt} onChange={set("nextFollowupAt")} /></Field>
       <Field label="Prochaine action"><Input value={v.nextAction} onChange={set("nextAction")} /></Field>
