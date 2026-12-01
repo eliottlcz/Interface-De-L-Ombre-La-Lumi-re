@@ -55,6 +55,7 @@ export function ContactDetail({ c, interactions, episodes, tasks, docs, files, u
           <div className="mb-3 flex flex-wrap gap-2">
             <span className="tag-gold">{PIPELINE_LABEL[c.pipelineStatus]}</span>
             {c.archivedAt && <Badge tone="muted">Archivé</Badge>}
+            {c.notes?.startsWith("REFUS — ") && <Badge tone="alert">A décliné</Badge>}
             <Badge tone={c.priority === "urgente" ? "alert" : c.priority === "haute" ? "gold" : "neutral"}>Priorité {PRIORITY[c.priority].toLowerCase()}</Badge>
           </div>
           <h1 className="display text-3xl md:text-4xl">{name}</h1>

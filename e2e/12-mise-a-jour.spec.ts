@@ -100,6 +100,8 @@ test("refus : « Réponse négative » clôt la fiche (archivée, plus de relanc
   expect(r.next_followup_at).toBeNull(); expect(r.response_received).toBe(true); expect(r.notes).toMatch(/^REFUS — /);
   const [h] = await q(`select subject, body from contact_interactions where contact_id = '${c.id}' and type = 'reponse'`);
   expect(h.subject).toBe("Réponse négative"); expect(h.body).toContain("préfère ne pas être filmé");
+  await eliott.page.goto("/crm/" + c.id);
+  await expect(eliott.page.getByText("A décliné")).toBeVisible(); // le refus se voit dans l'en-tête de la fiche
   await eliott.page.goto("/a-ne-pas-oublier");
   await expect(eliott.page.getByText(/Relancer Refus/i)).toHaveCount(0); // plus aucun rappel pour cette fiche
   await q(`delete from contacts where id = '${c.id}'`);
