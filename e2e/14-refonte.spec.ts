@@ -32,7 +32,8 @@ test("idées 100 % manuelles : Eliott ajoute, Arthur voit l'auteur et ajoute la 
   await eliott.page.reload();
   await expect(eliott.page.getByText("Interview en lieu insolite (test)")).toBeVisible();
   // l'auteur seul peut modifier / supprimer (Arthur n'a pas de bouton sur l'idée d'Eliott ; l'admin Eliott peut tout)
-  await expect(carte.getByRole("button", { name: "Modifier" })).toBeVisible(); // Arthur est administrateur dans ce jeu d'essai
+  await expect(carte.getByRole("button", { name: "Modifier" })).toHaveCount(0); // seul l'auteur peut modifier ou supprimer
+  await expect(carte.getByRole("button", { name: "Supprimer l'idée" })).toHaveCount(0);
   const mienne = eliott.page.locator("article", { hasText: "Série sur les métiers de plateau" });
   await mienne.getByRole("button", { name: "Modifier" }).click();
   await dialog(eliott.page).getByLabel(/^Idée/).fill("Série sur les métiers de plateau — v2 (test)");
@@ -57,7 +58,7 @@ test("agendas : rappel personnel d'Eliott et d'Arthur, événement commun visibl
     await d.getByLabel(/^Date/).fill(plusDays(2));
     if (shared) await d.getByLabel(/Événement commun/).check();
     await d.getByRole("button", { name: "Enregistrer" }).click();
-    await expect.poll(async () => (await one(`select count(*)::int n from events where title = '${title}'`)).n).toBe(1);
+    await expect.poll(async () => (await one(`select count(*)::int n from events where title = '${title.replace(/'/g, "''")}'`)).n).toBe(1);
   };
   await add(eliott.page, "Rappel d'Eliott (test)", false);
   await add(arthur.page, "Rappel d'Arthur (test)", false);
@@ -79,15 +80,18 @@ test("agendas : rappel personnel d'Eliott et d'Arthur, événement commun visibl
   await expect(eliott.page.getByTestId("agendas").getByText("Point commun (test)").first()).toBeVisible();
   // cocher + supprimer
   await ag.getByRole("tab", { name: /Arthur/ }).click();
-  await ag.getByText("Rappel d'Arthur (test)").first().click();
+  await ag.locator("li button", { hasText: "Rappel d'Arthur (test)" }).click();
   await dialog(arthur.page).getByRole("button", { name: "Marquer comme fait" }).click();
   await expect.poll(async () => (await one(`select done from events where title = 'Rappel d''Arthur (test)'`)).done).toBe(true);
   await arthur.page.reload();
   await arthur.page.getByTestId("agendas").getByRole("tab", { name: /Arthur/ }).click();
-  await arthur.page.getByTestId("agendas").getByText("Rappel d'Arthur (test)").first().click();
-  await dialog(arthur.page).getByRole("button", { name: "Supprimer" }).click();
-  await arthur.page.getByRole("button", { name: "Supprimer", exact: true }).click();
-  await expect.poll(async () => (await one(`select count(*)::int n from events where title = 'Rappel d''Arthur (test)'`)).n).toBe(0);
+  await expect(arthur.page.getByTestId("agendas").locator("li button", { hasText: "Rappel d'Arthur (test)" })).toHaveCount(0); // fait : n'est plus « à venir »
+  // suppression d'un rappel (celui d'Eliott, depuis son agenda)
+  await eliott.page.reload();
+  await eliott.page.getByTestId("agendas").locator("li button", { hasText: "Rappel d'Eliott (test)" }).click();
+  await dialog(eliott.page).getByRole("button", { name: "Supprimer" }).click();
+  await eliott.page.getByRole("button", { name: "Supprimer", exact: true }).click();
+  await expect.poll(async () => (await one(`select count(*)::int n from events where title = 'Rappel d''Eliott (test)'`)).n).toBe(0);
   await eliott.ctx.close(); await arthur.ctx.close();
 });
 
@@ -99,7 +103,8 @@ test("vue d'ensemble : indicateurs conservés, agendas d'Eliott et d'Arthur, év
   await expect(p.getByTestId("agenda-eliott")).toBeVisible();
   await expect(p.getByTestId("agenda-arthur")).toBeVisible();
   await expect(p.getByText("Prochains événements communs")).toBeVisible();
-  await expect(p.getByText("Point commun (test)")).toBeVisible();
+  await expect(p.getByText("Point commun (test)").first()).toBeVisible();
+  await expect(p.getByTestId("agenda-arthur").getByText("Point commun (test)")).toBeVisible(); // visible dans les deux agendas
   await expect(p.getByText("Échéances prioritaires")).toBeVisible();
   // ordre : indicateurs avant les agendas
   const y = async (l: ReturnType<typeof page.locator>) => (await l.boundingBox())!.y;

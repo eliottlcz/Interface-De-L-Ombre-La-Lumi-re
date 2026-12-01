@@ -41,7 +41,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
   ]);
   const shootToday = shootsToday.find((e) => utcToParis(e.shootDate!).date === today);
   const nextShoot = shootsToday.filter((e) => utcToParis(e.shootDate!).date >= today).sort((a, b) => a.shootDate!.getTime() - b.shootDate!.getTime())[0];
-  const urgent = reminders.filter((r) => r.urgency === "retard" || r.urgency === "aujourdhui");
+  // Les urgences qui concernent l'utilisateur passent d'abord (tri stable : l'ordre par urgence est conservé ensuite).
+  const urgent = reminders.filter((r) => r.urgency === "retard" || r.urgency === "aujourdhui").sort((a, b) => Number(b.ownerId === user.id) - Number(a.ownerId === user.id));
   // Évolution de la communauté sur 30 jours (uniquement si un historique existe)
   let growth: number | null = null;
   if (followers.parts.length) {
