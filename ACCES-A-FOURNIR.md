@@ -23,3 +23,9 @@ Mots de passe : changez celui du compte d'Eliott dès que possible (il a été p
 |---------|--------------------|----------|
 | `ANTHROPIC_API_KEY` (recommandé) ou une clé Gemini disposant d'un quota | Analyse par IA avec recherche web : priorités 1 à 4 justifiées, personnalités présentes, possibilités d'interview, **toute la partie Europe**, détection des annulations | L'API Anthropic est payante (prépaiement possible, plafond réglable). Le palier gratuit Gemini de ce compte répond « quota dépassé ». Variable facultative `VEILLE_MODEL` pour choisir le modèle. |
 | Rien | Flux officiel « Que faire à Paris » (Ville de Paris) : événements culturels de Paris, ajoutés chaque matin avec leur page officielle | Actif. Les fiches sont marquées « À évaluer » tant qu'aucune IA ne les a analysées. |
+
+## Refonte du 1er décembre 2026 — ce qui reste à fournir
+
+1. **Mot de passe du QG, à me redonner dans la conversation** : il me sert uniquement à me connecter en production pour déposer dans Ressources les fichiers (charte PDF, logos, miniature Joanne Bell, visuels de communication) et pour la vérification finale. Il n'est jamais écrit dans un fichier.
+2. **Accès réseau aux sites officiels des festivals** (hellfest.fr, eurockeennes.fr, primaverasound.com, vieillescharrues.asso.fr, solidays.org…) : depuis mon environnement ces sites ne se résolvent pas, donc je ne peux pas lire leurs pages d'accréditation presse. Une seule fiche (Hellfest 2027) est saisie, avec uniquement ce qui est sourcé ; le reste doit attendre cet accès (ou être saisi par vous via « Ajouter un événement »).
+3. **Droits d'Arthur sur les Finances** : pour qu'Arthur puisse joindre lui-même la facture du studio Joanne Bell, son compte doit avoir « Voir les finances » et « Modifier les finances » (Paramètres → Équipe). Le rappel, lui, s'affiche déjà sur son espace quel que soit son profil.
