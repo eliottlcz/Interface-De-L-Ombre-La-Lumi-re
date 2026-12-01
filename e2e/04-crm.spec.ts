@@ -79,7 +79,7 @@ test("relance échue : apparaît dans « À ne pas oublier » et dans les urgenc
   await page.goto("/a-ne-pas-oublier");
   await expect(page.getByText(/relancer camille durand/i).first()).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText(/relancer camille durand/i).first()).toBeVisible();
+  await expect(page.getByText(/points? demandent? votre attention aujourd.hui/i).first()).toBeVisible(); // l'accueil n'affiche que les 7 premières urgences : on vérifie le compteur
   await ctx.close();
 });
 

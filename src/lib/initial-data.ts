@@ -129,17 +129,30 @@ export async function applyInitialData(actor: Actor) {
   return report;
 }
 
+/** Réserve un lot : une seule instance, même si plusieurs pages se chargent en parallèle, applique un lot de données. */
+async function claim(key: string) {
+  const r = await db.insert(s.dataImports).values({ key, report: { statut: "en_cours" } }).onConflictDoNothing().returning({ k: s.dataImports.key });
+  return r.length > 0;
+}
+async function runBatch(key: string, fn: () => Promise<Record<string, unknown>>) {
+  if (!(await claim(key))) return; // déjà appliqué ou en cours
+  try {
+    const report = await fn();
+    await db.update(s.dataImports).set({ report }).where(eq(s.dataImports.key, key));
+  } catch (e) {
+    await db.delete(s.dataImports).where(eq(s.dataImports.key, key)); // échec : le lot sera retenté (les imports sont idempotents)
+    throw e;
+  }
+}
+
+let inflight: Promise<void> | null = null;
 /** Applique une seule fois chaque lot de données initiales ; appelée par un administrateur connecté. */
-export async function ensureInitialData(actor: Actor) {
-  if (done) return;
-  const keys = (await db.select({ k: s.dataImports.key }).from(s.dataImports)).map((r) => r.k);
-  if (!keys.includes(INITIAL_KEY)) {
-    const report = await applyInitialData(actor);
-    if (report.length) await db.insert(s.dataImports).values({ key: INITIAL_KEY, report: { lignes: report } }).onConflictDoNothing();
-  }
-  if (!keys.includes(DEMARCHAGE_KEY)) {
-    const r = await importDemarchage(actor.id);
-    await db.insert(s.dataImports).values({ key: DEMARCHAGE_KEY, report: r }).onConflictDoNothing();
-  }
-  done = true;
+export function ensureInitialData(actor: Actor): Promise<void> {
+  if (done) return Promise.resolve();
+  inflight ??= (async () => {
+    await runBatch(INITIAL_KEY, async () => ({ lignes: await applyInitialData(actor) }));
+    await runBatch(DEMARCHAGE_KEY, async () => ({ ...(await importDemarchage(actor.id)) }));
+    done = true;
+  })().finally(() => { inflight = null; });
+  return inflight;
 }
