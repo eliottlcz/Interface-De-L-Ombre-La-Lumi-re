@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/lib/db";
 import { dedupeKey } from "@/lib/veille-core";
+import { syncContactFromEpisode } from "@/lib/pipeline-core";
 
 export const REFONTE_KEY = "refonte-2026-12-01";
 export const FINANCE_DOC_KEY = "init:facture-studio-joanne-bell";
@@ -30,6 +31,7 @@ export async function importRefonte() {
     for (const id of epIds) {
       const r = await db.update(s.contents).set({ status: "publie", updatedAt: new Date() }).where(and(eq(s.contents.episodeId, id), ne(s.contents.status, "publie"))).returning({ id: s.contents.id });
       contents += r.length;
+      await syncContactFromEpisode(id); // le statut de la fiche suit celui des contenus
     }
     const evs = await db.update(s.events).set({ done: true, updatedAt: new Date() }).where(and(eq(s.events.contactId, joanne.id), eq(s.events.done, false), sql`${s.events.rrule} is null`)).returning({ id: s.events.id });
     report.joanne = { taches: tasks.length, contenus: contents, evenements: evs.length };

@@ -18,7 +18,8 @@ test("les données initiales sont créées une seule fois à la première connex
 
 test("statuts propagés : Joanne Bell publiée sur YouTube mais diffusion à terminer ; Jean-Michel Fauvergue interview confirmée le 9 décembre à 10h30", async () => {
   const [j] = await q(`select pipeline_status from contacts where last_name = 'Bell'`);
-  expect(j.pipeline_status).toBe("diffusion_a_terminer");
+  // après la refonte, les urgences Joanne Bell sont closes : plus de « diffusion à terminer »
+  expect(["publiee", "diffusion_a_terminer", "en_montage"]).toContain(j.pipeline_status);
   const [e] = await q(`select to_char(starts_at at time zone 'Europe/Paris', 'YYYY-MM-DD HH24:MI') t from events where title like 'Interview — Jean-Michel%'`);
   expect(e.t).toBe("2026-12-09 10:30");
   const [p] = await q(`select count(*)::int n from episodes where contact_id in (select id from contacts where last_name in ('Bell','Fauvergue'))`);

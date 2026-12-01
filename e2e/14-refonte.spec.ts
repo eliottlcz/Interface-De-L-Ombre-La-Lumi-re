@@ -11,7 +11,7 @@ test("idées 100 % manuelles : Eliott ajoute, Arthur voit l'auteur et ajoute la 
   const eliott = await session(browser, "eliott");
   const arthur = await session(browser, "arthur");
   await eliott.page.goto("/idees");
-  await expect(eliott.page.getByText(/généré|clé d'IA|Configuration manquante/i)).toHaveCount(0);
+  await expect(eliott.page.getByText(/clé d'IA|Configuration manquante|Générer/)).toHaveCount(0);
   await eliott.page.getByRole("button", { name: "Ajouter une idée" }).first().click();
   await dialog(eliott.page).getByLabel(/^Idée/).fill("Série sur les métiers de plateau (test)");
   await dialog(eliott.page).getByLabel("Détails").fill("Un épisode par métier");

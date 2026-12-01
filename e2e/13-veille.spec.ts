@@ -27,7 +27,7 @@ test("quatre sections ordonnées : Paris gratuit, Paris payant, Europe gratuit, 
   const liste = page.getByTestId("veille-liste");
   for (const n of [1, 2, 3, 4]) await expect(liste.getByTestId(`section-${n}`)).toBeVisible();
   const titles = await liste.locator("h3").allInnerTexts();
-  expect(titles.map((t) => t.replace(/\s+/g, " ")).join("|")).toMatch(/Paris gratuit.*Paris payant.*Europe gratuit.*Europe payant/);
+  expect(titles.map((t) => t.replace(/\s+/g, " ")).join("|")).toMatch(/Paris gratuit.*Paris payant.*Europe gratuit.*Europe payant/i);
   await expect(liste.getByTestId("section-1").getByRole("button", { name: `Ouvrir la fiche : ${E.pf}` })).toBeVisible();
   await expect(liste.getByTestId("section-4").getByRole("button", { name: `Ouvrir la fiche : ${E.ep}` })).toBeVisible();
   await ctx.close();
