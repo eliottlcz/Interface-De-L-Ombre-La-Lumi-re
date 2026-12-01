@@ -5,6 +5,7 @@ import { setContactPipeline } from "@/lib/pipeline-sync";
 import { syncContactFromEpisode } from "@/lib/pipeline-core";
 import { weeklyRule } from "@/lib/recurrence";
 import type { PipelineStatus } from "@/lib/labels";
+import { DEMARCHAGE_KEY, importDemarchage } from "@/lib/import-demarchage";
 
 /**
  * Données initiales de la mise à jour du 29/11/2026 : uniquement des faits communiqués par l'équipe.
@@ -128,12 +129,17 @@ export async function applyInitialData(actor: Actor) {
   return report;
 }
 
-/** Applique une seule fois les données initiales ; appelée par un administrateur connecté. */
+/** Applique une seule fois chaque lot de données initiales ; appelée par un administrateur connecté. */
 export async function ensureInitialData(actor: Actor) {
   if (done) return;
-  const [ex] = await db.select({ k: s.dataImports.key }).from(s.dataImports).where(eq(s.dataImports.key, INITIAL_KEY));
-  if (ex) { done = true; return; }
-  const report = await applyInitialData(actor);
-  if (report.length) await db.insert(s.dataImports).values({ key: INITIAL_KEY, report: { lignes: report } }).onConflictDoNothing();
+  const keys = (await db.select({ k: s.dataImports.key }).from(s.dataImports)).map((r) => r.k);
+  if (!keys.includes(INITIAL_KEY)) {
+    const report = await applyInitialData(actor);
+    if (report.length) await db.insert(s.dataImports).values({ key: INITIAL_KEY, report: { lignes: report } }).onConflictDoNothing();
+  }
+  if (!keys.includes(DEMARCHAGE_KEY)) {
+    const r = await importDemarchage(actor.id);
+    await db.insert(s.dataImports).values({ key: DEMARCHAGE_KEY, report: r }).onConflictDoNothing();
+  }
   done = true;
 }
