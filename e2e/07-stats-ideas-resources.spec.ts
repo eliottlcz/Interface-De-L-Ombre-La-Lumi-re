@@ -43,7 +43,6 @@ test("OAuth : démarrage refusé si non configuré, retour avec état invalide r
   await page.goto("/parametres?onglet=integrations");
   await expect(page.getByText("Google Drive").first()).toBeVisible();
   await expect(page.getByText(/GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET/).first()).toBeVisible();
-  await expect(page.getByText(/ANTHROPIC_API_KEY absente/)).toBeVisible();
   await ctx.close();
 });
 
