@@ -62,8 +62,8 @@ export async function searchAll(q: string): Promise<SearchGroup[]> {
     groups.push({ key: "depenses", label: "Dépenses & recettes", hits: rows.map((t) => ({ id: t.id, title: t.description, subtitle: `${t.amountCents === null ? "Montant en attente" : `${t.type === "recette" ? "+" : "−"}${euros(t.amountCents)}`}${t.date ? ` · ${formatDate(t.date)}` : ""}`, href: `/finances?op=${t.id}` })) });
   }
   if (can(u, "idees.voir")) {
-    const rows = await db.select().from(s.ideas).where(or(ilike(s.ideas.title, like), ilike(s.ideas.description, like))).orderBy(desc(s.ideas.day)).limit(L);
-    groups.push({ key: "idees", label: "Idées", hits: rows.map((i) => ({ id: i.id, title: i.title, subtitle: formatDate(i.day), href: `/idees?idee=${i.id}` })) });
+    const rows = await db.select().from(s.teamIdeas).where(or(ilike(s.teamIdeas.title, like), ilike(s.teamIdeas.description, like))).orderBy(desc(s.teamIdeas.createdAt)).limit(L);
+    groups.push({ key: "idees", label: "Idées", hits: rows.map((i) => ({ id: i.id, title: i.title, subtitle: formatDate(i.createdAt.toISOString().slice(0, 10)), href: `/idees?idee=${i.id}` })) });
   }
   return groups.filter((g) => g.hits.length > 0);
 }

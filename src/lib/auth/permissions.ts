@@ -28,7 +28,7 @@ export const PERMISSIONS = {
   "finances.voir": "Consulter les finances",
   "finances.modifier": "Saisir et modifier des opérations financières",
   "idees.voir": "Consulter les idées du jour",
-  "idees.generer": "Lancer une génération d'idées",
+  "idees.generer": "Gérer la veille (ajouter, suivre, actualiser)",
   "coffre.voir": "Accéder au coffre-fort et révéler des identifiants",
   "coffre.modifier": "Ajouter / modifier des identifiants du coffre-fort",
 } as const;

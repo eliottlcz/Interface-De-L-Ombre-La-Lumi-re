@@ -73,16 +73,6 @@ test("idées : ajout manuel dans Ressources avec liens", async ({ browser }) => 
   await eliott.ctx.close();
 });
 
-test("studio de miniatures : import d'une image et téléchargement", async ({ browser }) => {
-  const eliott = await session(browser, "eliott");
-  await eliott.page.goto("/miniatures");
-  await eliott.page.getByLabel("Importer une photo").setInputFiles("public/brand/logo-tile.png");
-  await eliott.page.getByLabel("Titre", { exact: true }).fill("Test miniature");
-  const [dl] = await Promise.all([eliott.page.waitForEvent("download"), eliott.page.getByRole("button", { name: /télécharger/i }).click()]);
-  expect(dl.suggestedFilename()).toBe("miniature.png");
-  await eliott.ctx.close();
-});
-
 test("refus : « Réponse négative » clôt la fiche (archivée, plus de relance), sans passer l'invité en « réponse positive »", async ({ browser }) => {
   const [u] = await q(`select id from users where email = 'eliott@test.local'`);
   const [c] = await q(`insert into contacts (first_name, last_name, category, pipeline_status, owner_id, next_followup_at, last_contact_at) values ('Refus', 'Test (test)', 'mail_envoye', 'en_attente_reponse', '${u.id}', '${new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)}', now()) returning id`);

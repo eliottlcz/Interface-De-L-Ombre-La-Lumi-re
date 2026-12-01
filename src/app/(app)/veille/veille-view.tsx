@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Bell, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, Link2Off, MapPin, Plus, Radar, RefreshCw, Star, Trash2, UserPlus, Users } from "lucide-react";
+import { Bell, CalendarPlus, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, Link2Off, MapPin, Plus, Radar, RefreshCw, Star, Ticket, Trash2, UserPlus, Users } from "lucide-react";
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Segmented, Select, Tabs, Textarea, ConfirmButton, useAction, cx } from "@/components/ui";
-import { addWatchMetContact, addWatchToCalendar, createWatchOpportunity, createWatchTask, deleteWatchEvent, removeWatchLink, runVeilleNow, saveWatchEvent, updateWatchState, type WatchEventInput } from "@/actions/veille";
-import { ATTENDEES_LABEL, deadlineDays, inHorizon, OPPORTUNITY_LABEL, PRIORITY_LABEL, topPicks, WATCH_CATEGORIES, WORKFLOW_LABEL, type Horizon } from "@/lib/veille-core";
+import { addWatchMetContact, addWatchToCalendar, createWatchOpportunity, createWatchTask, deleteWatchEvent, removeWatchLink, runVeilleNow, saveWatchEvent, setAccreditationWorkflow, updateWatchState, type WatchEventInput } from "@/actions/veille";
+import { ACCRED_STATUS_LABEL, ACCRED_WORKFLOW_LABEL, ATTENDEES_LABEL, deadlineDays, inHorizon, SECTION_LABEL, sectionOf, topPicks, WATCH_CATEGORIES, WORKFLOW_LABEL, type Horizon, type Section } from "@/lib/veille-core";
 import type { WatchPerson, WatchScores, WatchSource } from "@/lib/db/schema";
 import { formatDate, timeAgo } from "@/lib/dates";
 
@@ -15,47 +15,50 @@ export type WatchRow = {
   scores: WatchScores; priority: number | null; priorityReason: string | null; recommendation: string | null; opportunityTypes: string[];
   status: "actif" | "annule" | "reporte" | "archive"; statusNote: string | null; origin: "ia" | "manuel" | "flux"; linkOk: boolean | null; favorite: boolean;
   workflow: "a_contacter" | "a_organiser" | "participation" | "participe" | null; attendees: "eliott" | "arthur" | "both" | null; notes: string | null;
+  accreditationStatus: "ouvert" | "a_venir" | "ferme" | "indisponible" | null; pressContact: string | null; pressUrl: string | null; pressDeadline: string | null; pressConditions: string | null;
+  accreditationWorkflow: "a_contacter" | "demande_envoyee" | "en_attente" | "acceptee" | "refusee" | null;
   calendarEventId: string | null; lastCheckedAt: string; links: { kind: "tache" | "contact_rencontre" | "opportunite_crm"; refId: string; label: string | null }[];
 };
 type Run = { id: string; job: string; trigger: string; status: string; message: string | null; at: string };
 
-const PRIO_TONE = { 1: "alert", 2: "gold", 3: "neutral", 4: "muted" } as const;
+const SECTION_TONE = { 1: "gold", 2: "neutral", 3: "ok", 4: "muted" } as const;
 const HORIZONS: { value: Horizon; label: string }[] = [{ value: "aujourdhui", label: "Aujourd'hui" }, { value: "demain", label: "Demain" }, { value: "7j", label: "7 jours" }, { value: "30j", label: "30 jours" }, { value: "tout", label: "Tout" }];
 const day = (e: WatchRow) => `${formatDate(e.startsOn, { weekday: "short", day: "numeric", month: "short" })}${e.endsOn && e.endsOn !== e.startsOn ? ` → ${formatDate(e.endsOn, { day: "numeric", month: "short" })}` : ""}${e.startsTime ? ` · ${e.startsTime}` : ""}`;
 const price = (e: WatchRow) => (e.isFree === true ? "Gratuit" : e.priceText ? e.priceText : e.isFree === false ? "Payant" : "Tarif non communiqué");
 
-export function VeilleView({ events, today, contacts, openId, canEdit, canCalendar, canTask, canCrm, ai, runs, lastSuccessAt }: {
+export function VeilleView({ events, today, contacts, openId, canEdit, canCalendar, canTask, canCrm, runs, lastSuccessAt }: {
   events: WatchRow[]; today: string; contacts: { id: string; firstName: string; lastName: string }[]; openId: string | null; canEdit: boolean; canCalendar: boolean; canTask: boolean; canCrm: boolean;
-  ai: { configured: boolean; provider: string | null }; runs: Run[]; lastSuccessAt: string | null;
+  runs: Run[]; lastSuccessAt: string | null;
 }) {
-  const [scope, setScope] = useState<"paris" | "europe">("paris");
+  const [section, setSection] = useState<"" | "1" | "2" | "3" | "4">("");
   const [horizon, setHorizon] = useState<Horizon>("30j");
   const [view, setView] = useState<"liste" | "calendrier">("liste");
-  const [f, setF] = useState({ city: "", cat: "", prio: "", opp: "", price: "", interview: false, fav: false, arch: false, q: "" });
+  const [f, setF] = useState({ city: "", cat: "", price: "", accred: "", press: false, festival: false, fav: false, arch: false, q: "" });
   const [open, setOpen] = useState<string | null>(openId);
   const [adding, setAdding] = useState<WatchRow | "new" | null>(null);
   const [month, setMonth] = useState(today.slice(0, 7));
   const { pending, exec } = useAction();
 
   const live = useMemo(() => events.filter((e) => (f.arch ? e.status === "archive" : e.status !== "archive")), [events, f.arch]);
-  const zone = useMemo(() => live.filter((e) => e.scope === scope), [live, scope]);
+  const zone = live;
   const cities = useMemo(() => [...new Set(zone.map((e) => e.city).filter(Boolean) as string[])].sort(), [zone]);
   const list = useMemo(() => zone.filter((e) => {
-    if (!f.arch && !inHorizon(e.startsOn, e.endsOn, scope === "europe" && horizon === "30j" ? "tout" : horizon, today)) return false;
+    if (!f.arch && !inHorizon(e.startsOn, e.endsOn, horizon, today)) return false;
     if (f.city && e.city !== f.city) return false;
     if (f.cat && e.category !== f.cat) return false;
-    if (f.prio && String(e.priority) !== f.prio) return false;
-    if (f.opp && !e.opportunityTypes.includes(f.opp)) return false;
+    if (section && String(sectionOf(e)) !== section) return false;
+    if (f.press && !e.accreditationStatus) return false;
+    if (f.accred && e.accreditationStatus !== f.accred) return false;
+    if (f.festival && !(e.category === "festival" || e.category === "musique")) return false;
     if (f.price === "gratuit" && e.isFree !== true) return false;
     if (f.price === "payant" && e.isFree !== false && !(e.priceText && e.isFree === null)) return false;
-    if (f.interview && !(e.opportunityTypes.includes("interview") || (e.interviewOpportunities ?? "").length > 20)) return false;
     if (f.fav && !e.favorite) return false;
     if (f.q && !`${e.title} ${e.city} ${e.venue} ${e.description}`.toLowerCase().includes(f.q.toLowerCase())) return false;
     return true;
-  }).sort((a, b) => (a.status === "annule" ? 1 : 0) - (b.status === "annule" ? 1 : 0) || a.startsOn.localeCompare(b.startsOn) || (a.priority ?? 9) - (b.priority ?? 9)), [zone, f, horizon, scope, today]);
+  }).sort((a, b) => sectionOf(a) - sectionOf(b) || (a.status === "annule" ? 1 : 0) - (b.status === "annule" ? 1 : 0) || (a.country === "France" ? 0 : 1) - (b.country === "France" ? 0 : 1) || a.startsOn.localeCompare(b.startsOn)), [zone, f, horizon, section, today]);
 
   const tomorrow = new Date(Date.parse(today) + 864e5).toISOString().slice(0, 10);
-  const longRun = (e: WatchRow) => !e.priority && e.endsOn !== null && Date.parse(e.endsOn) - Date.parse(e.startsOn) > 7 * 864e5; // exposition en cours non évaluée : ce n'est pas une opportunité « du jour »
+  const longRun = (e: WatchRow) => !e.favorite && e.endsOn !== null && Date.parse(e.endsOn) - Date.parse(e.startsOn) > 7 * 864e5; // exposition ou festival fleuve en cours : pas une opportunité « du jour »
   const jour = useMemo(() => live.filter((e) => e.status !== "annule" && !longRun(e) && (inHorizon(e.startsOn, e.endsOn, "aujourdhui", today) || inHorizon(e.startsOn, e.endsOn, "demain", today))).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || (a.priority ?? 9) - (b.priority ?? 9)), [live, today]);
   const top = useMemo(() => topPicks(live, today, 5), [live, today]);
   const current = open ? events.find((e) => e.id === open) ?? null : null;
@@ -64,7 +67,7 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
   const card = (e: WatchRow) => (
     <button key={e.id} onClick={() => setOpen(e.id)} className="card lightable flex flex-col gap-2 p-4 text-left" aria-label={`Ouvrir la fiche : ${e.title}`}>
       <div className="flex flex-wrap items-center gap-1.5">
-        {e.priority ? <Badge tone={PRIO_TONE[e.priority as 1 | 2 | 3 | 4]}>P{e.priority} · {PRIORITY_LABEL[e.priority as 1 | 2 | 3 | 4]}</Badge> : <Badge tone="muted">À évaluer</Badge>}
+        <Badge tone={SECTION_TONE[sectionOf(e)]}>{SECTION_LABEL[sectionOf(e)]}</Badge>
         {e.status === "annule" && <Badge tone="alert">Annulé</Badge>}{e.status === "reporte" && <Badge tone="gold">Reporté</Badge>}
         <Badge tone="muted">{WATCH_CATEGORIES[e.category as keyof typeof WATCH_CATEGORIES] ?? "Autre"}</Badge>
         {e.origin === "manuel" && <Badge tone="olive">Ajout manuel</Badge>}{e.origin === "flux" && <Badge tone="neutral">Flux officiel</Badge>}
@@ -75,7 +78,7 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
       <div className="flex items-center gap-1 text-xs text-muted"><MapPin className="size-3.5 shrink-0" /><span className="truncate">{[e.venue, e.city, e.country].filter(Boolean).join(" · ") || "Lieu à confirmer"}</span></div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-muted">{price(e)}</span>
-        {e.opportunityTypes.includes("interview") && <Badge tone="ok">Interview possible</Badge>}
+        {e.accreditationStatus && <Badge tone={e.accreditationStatus === "ouvert" ? "ok" : "muted"}><Ticket className="size-3" />Presse : {ACCRED_STATUS_LABEL[e.accreditationStatus].toLowerCase()}</Badge>}{e.accreditationWorkflow && <Badge tone="gold">{ACCRED_WORKFLOW_LABEL[e.accreditationWorkflow]}</Badge>}
         {e.workflow && <Badge tone="gold">{WORKFLOW_LABEL[e.workflow]}</Badge>}
         {e.registrationDeadline && (deadlineDays(e.registrationDeadline, today) ?? 99) >= 0 && (deadlineDays(e.registrationDeadline, today) ?? 99) <= 10 && <Badge tone="alert">Inscription : {deadlineDays(e.registrationDeadline, today)} j</Badge>}
       </div>
@@ -91,24 +94,16 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
   return (
     <div>
       <PageHeader eyebrow="Veille & opportunités" title="Là où la création se passe"
-        description="Une veille quotidienne, automatique et sourcée : événements à Paris, en Île-de-France et en Europe, classés selon l'intérêt réel pour le média. Aucune information n'est inventée : ce qui n'est pas confirmé est signalé comme tel."
+        description="Événements réels et sourcés à Paris, en Île-de-France et en Europe — gratuits d'abord. Aucune IA : rien n'est inventé, ce qui n'est pas confirmé est indiqué comme tel."
         actions={<>
           {canEdit && <Button onClick={() => setAdding("new")}><Plus className="size-4" />Ajouter un événement</Button>}
-          {canEdit && <Button variant="gold" loading={pending} onClick={() => exec(() => runVeilleNow())}><RefreshCw className="size-4" />Lancer une recherche</Button>}
+          {canEdit && <Button variant="gold" loading={pending} onClick={() => exec(() => runVeilleNow())}><RefreshCw className="size-4" />Actualiser le flux officiel</Button>}
         </>} />
 
-      {!ai.configured && (
-        <Card className="mb-5 border-gold/40 p-4" role="status">
-          <div className="flex items-start gap-3"><Radar className="mt-0.5 size-5 shrink-0 text-gold" />
-            <div className="text-sm text-soft"><strong className="text-cream">Flux officiel de la Ville de Paris actif (gratuit), analyse par IA en attente.</strong> Chaque matin, les événements culturels parisiens du flux « Que faire à Paris » sont ajoutés automatiquement, avec leur page officielle. Le classement par priorité, les personnalités présentes et l&apos;Europe demandent une clé d&apos;IA avec recherche web (<code className="text-gold">ANTHROPIC_API_KEY</code> ou <code className="text-gold">GEMINI_API_KEY</code>) ; en attendant, vous pouvez compléter et ajouter des événements à la main.</div></div>
-        </Card>
-      )}
-      {ai.configured && (
-        <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-          <span className="inline-flex items-center gap-1"><CheckCircle2 className="size-3.5 text-ok" />Recherche automatique active ({ai.provider === "anthropic" ? "Claude" : "Gemini"}) · chaque matin, sans connexion au QG</span>
-          <span>{lastSuccessAt ? `Dernière recherche réussie : ${timeAgo(lastSuccessAt)}` : "Aucune recherche réussie pour l'instant"}</span>
-        </p>
-      )}
+      <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        <span className="inline-flex items-center gap-1"><CheckCircle2 className="size-3.5 text-ok" />Flux officiel « Que faire à Paris » (Ville de Paris, données ouvertes) actualisé chaque matin · saisies de l&apos;équipe · fiches sourcées</span>
+        <span>{lastSuccessAt ? `Dernière actualisation réussie : ${timeAgo(lastSuccessAt)}` : "Aucune actualisation réussie pour l'instant"}</span>
+      </p>
       {runs.length > 0 && (
         <details className="mb-5 rounded-xl border border-line bg-panel p-4" data-testid="veille-journal">
           <summary className="cursor-pointer text-sm text-soft">Journal des recherches ({runs.length} dernières){errors.length > 0 && <span className="ml-2 text-alert">· {errors.length} erreur(s) récente(s)</span>}</summary>
@@ -116,11 +111,27 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
         </details>
       )}
 
-      <section aria-labelledby="top5" className="mb-6">
-        <h2 id="top5" className="display mb-3 flex items-center gap-2 text-lg"><Star className="size-5 text-gold" />Les 5 événements à ne pas manquer</h2>
+      <section aria-labelledby="top5" className="mb-8" data-testid="top5">
+        <h2 id="top5" className="display mb-3 flex items-center gap-2 text-xl"><Star className="size-5 text-gold" />5 événements à ne pas manquer</h2>
         {top.length === 0
-          ? <EmptyState title="Rien d'exceptionnel pour l'instant">Cette sélection ne se remplit que lorsqu&apos;un événement mérite vraiment la priorité 1. Elle n&apos;est jamais complétée artificiellement.</EmptyState>
-          : <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{top.map(card)}</div>}
+          ? <EmptyState title="Rien à signaler pour l'instant">Cette sélection se remplit avec les vrais événements à venir (45 jours) et n&apos;est jamais complétée artificiellement.</EmptyState>
+          : <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{top.map((e, n) => (
+            <article key={e.id} className="card flex flex-col gap-3 border-gold/40 p-5" data-testid="top-event">
+              <div className="flex flex-wrap items-center gap-2"><span className="tag-gold">N° {n + 1}</span><Badge tone={SECTION_TONE[sectionOf(e)]}>{SECTION_LABEL[sectionOf(e)]}</Badge>{e.accreditationStatus === "ouvert" && <Badge tone="ok"><Ticket className="size-3" />Accréditation presse ouverte</Badge>}</div>
+              <button onClick={() => setOpen(e.id)} className="text-left"><h3 className="display text-lg leading-tight">{e.title}</h3></button>
+              <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted">Date et horaires</dt><dd>{day(e)}{e.startsTime ? "" : " · horaires non communiqués"}</dd></div>
+                <div><dt className="text-xs text-muted">Lieu</dt><dd>{[e.venue, e.city, e.country].filter(Boolean).join(", ") || "Lieu à confirmer"}</dd></div>
+                <div><dt className="text-xs text-muted">Prix</dt><dd>{price(e)}</dd></div>
+                <div><dt className="text-xs text-muted">Inscription</dt><dd>{e.registrationRequired === true ? `Obligatoire${e.registrationDeadline ? ` avant le ${formatDate(e.registrationDeadline)}` : ""}` : e.registrationRequired === false ? "Non obligatoire" : "Non confirmée"}{e.accessConditions ? ` · ${e.accessConditions}` : ""}</dd></div>
+              </dl>
+              {e.description && <p className="line-clamp-3 text-sm text-soft">{e.description}</p>}
+              <p className="text-sm"><strong className="text-cream">Intérêt pour le média : </strong><span className="text-soft">{e.editorialInterest ?? `retenu par les règles de la veille — ${e.reasons.join(", ")}.`}</span></p>
+              <div className="mt-auto flex flex-wrap gap-3 border-t border-line pt-3 text-sm">
+                {(e.ticketUrl || e.websiteUrl) ? <a className="inline-flex items-center gap-1 text-gold" href={(e.ticketUrl ?? e.websiteUrl)!} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />{e.ticketUrl ? "Billetterie / inscription" : "Lien officiel"}</a> : <span className="text-muted">Lien officiel non communiqué</span>}
+                <button onClick={() => setOpen(e.id)} className="text-soft hover:text-gold">Ouvrir la fiche →</button>
+              </div>
+            </article>))}</div>}
       </section>
 
       <section aria-labelledby="jour" className="mb-8">
@@ -130,22 +141,22 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
           : <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{jour.map((e) => <div key={e.id}>{e.startsOn <= today ? <div className="mb-1 text-[11px] uppercase tracking-wider text-gold">Aujourd&apos;hui</div> : <div className="mb-1 text-[11px] uppercase tracking-wider text-muted">Demain</div>}{card(e)}</div>)}</div>}
       </section>
 
-      <Tabs value={scope} onChange={(v) => { setScope(v); setF({ ...f, city: "" }); }} className="mb-4"
-        items={[{ value: "paris", label: "Paris & Île-de-France", count: live.filter((e) => e.scope === "paris").length }, { value: "europe", label: "Europe", count: live.filter((e) => e.scope === "europe").length }]} />
+      <Tabs value={section} onChange={(v) => setSection(v)} className="mb-4"
+        items={[{ value: "", label: "Tout", count: live.length }, ...([1, 2, 3, 4] as const).map((n) => ({ value: String(n) as "1" | "2" | "3" | "4", label: SECTION_LABEL[n], count: live.filter((e) => sectionOf(e) === n).length }))]} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Segmented value={horizon} onChange={setHorizon} items={HORIZONS} />
         <Segmented value={view} onChange={setView} items={[{ value: "liste", label: "Liste" }, { value: "calendrier", label: "Calendrier" }]} />
       </div>
-      <div className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+      <div className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
         <Input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Rechercher…" aria-label="Rechercher un événement" className="col-span-2 md:col-span-1" />
         <Select value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} aria-label="Ville"><option value="">Toutes les villes</option>{cities.map((c) => <option key={c}>{c}</option>)}</Select>
         <Select value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })} aria-label="Catégorie"><option value="">Toutes catégories</option>{Object.entries(WATCH_CATEGORIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-        <Select value={f.prio} onChange={(e) => setF({ ...f, prio: e.target.value })} aria-label="Niveau de priorité"><option value="">Toutes priorités</option>{([1, 2, 3, 4] as const).map((p) => <option key={p} value={p}>P{p} · {PRIORITY_LABEL[p]}</option>)}</Select>
-        <Select value={f.opp} onChange={(e) => setF({ ...f, opp: e.target.value })} aria-label="Type d'opportunité"><option value="">Tous types</option>{Object.entries(OPPORTUNITY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         <Select value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} aria-label="Gratuit ou payant"><option value="">Gratuit ou payant</option><option value="gratuit">Gratuit</option><option value="payant">Payant</option></Select>
+        <Select value={f.accred} onChange={(e) => setF({ ...f, accred: e.target.value })} aria-label="Statut de l'accréditation presse"><option value="">Accréditation : tous statuts</option>{Object.entries(ACCRED_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         <div className="flex flex-wrap items-center gap-3 text-xs text-soft">
-          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f.interview} onChange={(e) => setF({ ...f, interview: e.target.checked })} className="size-4 accent-[#dfc662]" />Interview possible</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f.press} onChange={(e) => setF({ ...f, press: e.target.checked })} className="size-4 accent-[#dfc662]" />Accréditations presse</label>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f.festival} onChange={(e) => setF({ ...f, festival: e.target.checked })} className="size-4 accent-[#dfc662]" />Festivals de musique</label>
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f.fav} onChange={(e) => setF({ ...f, fav: e.target.checked })} className="size-4 accent-[#dfc662]" />Favoris</label>
           <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f.arch} onChange={(e) => setF({ ...f, arch: e.target.checked })} className="size-4 accent-[#dfc662]" />Archivés</label>
         </div>
@@ -154,9 +165,15 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
       {view === "liste" ? (
         list.length === 0
           ? <EmptyState title="Aucun événement pour ces critères" action={canEdit && <Button variant="gold" onClick={() => setAdding("new")}>Ajouter un événement</Button>}>
-              {ai.configured ? "Élargissez la période ou les filtres. La recherche automatique ajoute de nouveaux événements chaque matin." : "La recherche automatique n'est pas encore configurée : ajoutez un événement à la main pour commencer."}
+              Élargissez la période ou les filtres. Le flux officiel de la Ville de Paris est actualisé chaque matin ; vous pouvez aussi ajouter un événement à la main.
             </EmptyState>
-          : <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3" data-testid="veille-liste">{list.map(card)}</div>
+          : <div className="flex flex-col gap-8" data-testid="veille-liste">
+              {([1, 2, 3, 4] as Section[]).map((n) => { const items = list.filter((e) => sectionOf(e) === n); return items.length === 0 ? null : (
+                <section key={n} aria-labelledby={`sec-${n}`} data-testid={`section-${n}`}>
+                  <h3 id={`sec-${n}`} className="display mb-3 flex items-center gap-2 text-base"><Badge tone={SECTION_TONE[n]}>P{n}</Badge>{SECTION_LABEL[n].split(" · ")[1]}<span className="text-xs font-normal text-muted">{items.length}</span></h3>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{items.map(card)}</div>
+                </section>); })}
+            </div>
       ) : (
         <div>
           <div className="mb-3 flex items-center justify-between">
@@ -180,13 +197,12 @@ export function VeilleView({ events, today, contacts, openId, canEdit, canCalend
           </ul>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted">{scope === "europe" ? "Europe : tous les événements à venir sont listés ; l'horizon « 30 jours » ne masque pas les événements plus lointains." : ""}</p>
 
       <Modal open={Boolean(current)} onClose={() => setOpen(null)} title={current?.title ?? ""} wide>
         {current && <Fiche e={current} today={today} contacts={contacts} canEdit={canEdit} canCalendar={canCalendar} canTask={canTask} canCrm={canCrm} onEdit={() => { setAdding(current); setOpen(null); }} onClose={() => setOpen(null)} />}
       </Modal>
       <Modal open={adding !== null} onClose={() => setAdding(null)} title={adding === "new" ? "Ajouter un événement" : "Modifier l'événement"} wide>
-        {adding !== null && <EventForm init={adding === "new" ? null : adding} scope={scope} onDone={() => setAdding(null)} />}
+        {adding !== null && <EventForm init={adding === "new" ? null : adding} scope="paris" onDone={() => setAdding(null)} />}
       </Modal>
     </div>
   );
@@ -204,10 +220,10 @@ function Fiche({ e, today, contacts, canEdit, canCalendar, canTask, canCrm, onEd
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-1.5">
-        {e.priority && <Badge tone={PRIO_TONE[e.priority as 1 | 2 | 3 | 4]}>P{e.priority} · {PRIORITY_LABEL[e.priority as 1 | 2 | 3 | 4]}</Badge>}
+        <Badge tone={SECTION_TONE[sectionOf(e)]}>{SECTION_LABEL[sectionOf(e)]}</Badge>
         <Badge tone="muted">{WATCH_CATEGORIES[e.category as keyof typeof WATCH_CATEGORIES] ?? "Autre"}</Badge>
         {e.status === "annule" && <Badge tone="alert">Annulé</Badge>}{e.status === "reporte" && <Badge tone="gold">Reporté</Badge>}
-        {e.origin === "manuel" ? <Badge tone="olive">Ajout manuel</Badge> : e.origin === "flux" ? <Badge tone="neutral">Flux officiel Ville de Paris</Badge> : <Badge tone="neutral">Trouvé par la veille</Badge>}
+        {e.origin === "manuel" ? <Badge tone="olive">Ajout manuel</Badge> : e.origin === "flux" ? <Badge tone="neutral">Flux officiel Ville de Paris</Badge> : <Badge tone="neutral">Fiche sourcée</Badge>}
         {e.linkOk === false && <Badge tone="alert"><Link2Off className="size-3" />Lien officiel inaccessible</Badge>}
       </div>
       {e.statusNote && <p className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-sm text-soft">{e.statusNote}</p>}
@@ -235,8 +251,22 @@ function Fiche({ e, today, contacts, canEdit, canCalendar, canTask, canCrm, onEd
         {e.priorityReason && <p className="mt-3 text-sm text-soft"><strong className="text-cream">Pourquoi cette priorité : </strong>{e.priorityReason}</p>}
         {e.recommendation && <p className="mt-2 text-sm text-soft"><strong className="text-cream">Recommandation : </strong>{e.recommendation}</p>}
         {Object.keys(S).length > 0 && <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-muted">{([["editorial", "Éditorial"], ["interview", "Interview"], ["network", "Réseau"], ["partnership", "Partenariat"], ["importance", "Importance"], ["cost", "Coût"], ["access", "Accès"], ["timing", "Urgence"]] as const).filter(([k]) => S[k] !== undefined).map(([k, l]) => <span key={k} className="rounded-full border border-line px-2 py-0.5">{l} {S[k]}/5</span>)}</div>}
-        {!e.editorialInterest && !e.priorityReason && <p className="text-sm text-muted">{e.origin === "flux" ? "Événement issu du flux officiel : l'analyse éditoriale (priorité, interviews possibles, personnalités) n'a pas encore été faite — elle sera ajoutée dès qu'une IA est configurée. Vous pouvez la compléter à la main (Modifier)." : "Pas encore d'analyse pour cet événement."}</p>}
+        {!e.editorialInterest && !e.priorityReason && <p className="text-sm text-muted">Aucune analyse éditoriale enregistrée : l'équipe peut la renseigner (bouton Modifier). Rien n'est déduit automatiquement.</p>}
       </div>
+
+      {(e.accreditationStatus || e.pressContact || e.pressUrl) && (
+        <div className="rounded-xl border border-gold/30 bg-gold/5 p-4" data-testid="accreditation">
+          <div className="eyebrow mb-2 flex items-center gap-1.5"><Ticket className="size-3.5" />Accréditation presse</div>
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {row("Statut", e.accreditationStatus ? ACCRED_STATUS_LABEL[e.accreditationStatus] : "Information indisponible")}
+            {row("Date limite", e.pressDeadline ? `${formatDate(e.pressDeadline)}${deadlineDays(e.pressDeadline, today) !== null ? ((deadlineDays(e.pressDeadline, today) ?? 0) >= 0 ? ` (dans ${deadlineDays(e.pressDeadline, today)} j)` : " (dépassée)") : ""}` : "Non communiquée")}
+            {row("Contact presse", e.pressContact ?? "Non communiqué publiquement")}
+            {row("Conditions d'accès", e.pressConditions ?? "Non communiquées")}
+          </dl>
+          {e.pressUrl && <a className="mt-3 inline-flex items-center gap-1 text-sm text-gold" href={e.pressUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />Page officielle d&apos;accréditation</a>}
+          {canEdit && <div className="mt-3 flex flex-wrap gap-2">{(Object.keys(ACCRED_WORKFLOW_LABEL) as (keyof typeof ACCRED_WORKFLOW_LABEL)[]).map((w) => <Button key={w} size="sm" variant={e.accreditationWorkflow === w ? "gold" : "outline"} aria-pressed={e.accreditationWorkflow === w} loading={pending} onClick={() => exec(() => setAccreditationWorkflow(e.id, e.accreditationWorkflow === w ? "aucun" : w))}>{ACCRED_WORKFLOW_LABEL[w]}</Button>)}</div>}
+        </div>
+      )}
 
       <div>
         <div className="eyebrow mb-2">Personnalités susceptibles d&apos;être présentes</div>
@@ -310,7 +340,7 @@ function EventForm({ init, scope, onDone }: { init: WatchRow | null; scope: "par
     venue: init?.venue ?? "", city: init?.city ?? (scope === "paris" ? "Paris" : ""), country: init?.country ?? (scope === "paris" ? "France" : ""), description: init?.description ?? "",
     priceText: init?.priceText ?? "", isFree: init?.isFree === true ? "oui" : init?.isFree === false ? "non" : "", accessConditions: init?.accessConditions ?? "",
     registrationRequired: init?.registrationRequired === true ? "oui" : init?.registrationRequired === false ? "non" : "", registrationDeadline: init?.registrationDeadline ?? "",
-    websiteUrl: init?.websiteUrl ?? "", ticketUrl: init?.ticketUrl ?? "", peopleText: "", sourceUrl: "", priority: init?.priority ? String(init.priority) : "", editorialInterest: init?.editorialInterest ?? "", notes: init?.notes ?? "",
+    websiteUrl: init?.websiteUrl ?? "", ticketUrl: init?.ticketUrl ?? "", peopleText: "", sourceUrl: "", accreditationStatus: init?.accreditationStatus ?? "", pressContact: init?.pressContact ?? "", pressUrl: init?.pressUrl ?? "", pressDeadline: init?.pressDeadline ?? "", pressConditions: init?.pressConditions ?? "", editorialInterest: init?.editorialInterest ?? "", notes: init?.notes ?? "",
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   return (
@@ -334,7 +364,11 @@ function EventForm({ init, scope, onDone }: { init: WatchRow | null; scope: "par
       <Field label="Conditions d'accès" className="sm:col-span-2"><Input value={v.accessConditions} onChange={set("accessConditions")} /></Field>
       <Field label="Source de l'information (lien)" className="sm:col-span-2"><Input type="url" value={v.sourceUrl} onChange={set("sourceUrl")} /></Field>
       <Field label="Personnalités attendues (une par ligne : Nom — fonction)" className="sm:col-span-2" hint="Elles seront marquées « non confirmées » tant qu'une source ne l'établit pas."><Textarea rows={3} value={v.peopleText} onChange={set("peopleText")} /></Field>
-      <Field label="Priorité"><Select value={v.priority} onChange={set("priority")}><option value="">Non évaluée</option>{([1, 2, 3, 4] as const).map((p) => <option key={p} value={p}>P{p} · {PRIORITY_LABEL[p]}</option>)}</Select></Field>
+      <Field label="Accréditation presse"><Select value={v.accreditationStatus} onChange={set("accreditationStatus")}><option value="">Sans objet / non renseignée</option>{Object.entries(ACCRED_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+      <Field label="Date limite d'accréditation"><Input type="date" value={v.pressDeadline} onChange={set("pressDeadline")} /></Field>
+      <Field label="E-mail ou contact presse public"><Input value={v.pressContact} onChange={set("pressContact")} /></Field>
+      <Field label="Page d'accréditation"><Input type="url" value={v.pressUrl} onChange={set("pressUrl")} /></Field>
+      <Field label="Conditions d'accès presse" className="sm:col-span-2"><Input value={v.pressConditions} onChange={set("pressConditions")} /></Field>
       <Field label="Intérêt éditorial"><Input value={v.editorialInterest} onChange={set("editorialInterest")} /></Field>
       <Field label="Notes" className="sm:col-span-2"><Textarea rows={2} value={v.notes} onChange={set("notes")} /></Field>
       <div className="flex justify-end gap-2 sm:col-span-2"><Button type="button" variant="ghost" onClick={onDone}>Annuler</Button><Button type="submit" variant="gold" loading={pending}>Enregistrer</Button></div>

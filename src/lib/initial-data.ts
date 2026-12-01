@@ -6,6 +6,7 @@ import { syncContactFromEpisode } from "@/lib/pipeline-core";
 import { weeklyRule } from "@/lib/recurrence";
 import type { PipelineStatus } from "@/lib/labels";
 import { DEMARCHAGE_KEY, importDemarchage } from "@/lib/import-demarchage";
+import { REFONTE_KEY, ensureFinanceDocs, importRefonte } from "@/lib/import-refonte";
 
 /**
  * Données initiales de la mise à jour du 29/11/2026 : uniquement des faits communiqués par l'équipe.
@@ -152,6 +153,8 @@ export function ensureInitialData(actor: Actor): Promise<void> {
   inflight ??= (async () => {
     await runBatch(INITIAL_KEY, async () => ({ lignes: await applyInitialData(actor) }));
     await runBatch(DEMARCHAGE_KEY, async () => ({ ...(await importDemarchage(actor.id)) }));
+    await runBatch(REFONTE_KEY, async () => importRefonte());
+    await ensureFinanceDocs(actor.id);
     done = true;
   })().finally(() => { inflight = null; });
   return inflight;

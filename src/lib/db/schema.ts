@@ -27,7 +27,7 @@ export const episodeStageEnum = pgEnum("episode_stage", [
 ]);
 export const eventTypeEnum = pgEnum("event_type", [
   "prise_contact", "relance", "interview", "tournage", "montage", "validation",
-  "pub_youtube", "pub_instagram", "pub_tiktok", "pub_podcast", "autre",
+  "pub_youtube", "pub_instagram", "pub_tiktok", "pub_podcast", "autre", "rappel", "rendez_vous", "echeance",
 ]);
 export const contentKindEnum = pgEnum("content_kind", ["youtube_complet", "audio", "short", "reel", "tiktok", "teaser", "citation", "promo"]);
 export const contentStatusEnum = pgEnum("content_status", ["a_produire", "en_montage", "a_valider", "a_publier", "programme", "publie"]);
@@ -36,7 +36,7 @@ export const guestDocStatusEnum = pgEnum("guest_doc_status", ["manquant", "deman
 export const txTypeEnum = pgEnum("tx_type", ["depense", "recette", "remboursement"]);
 export const txStatusEnum = pgEnum("tx_status", ["regle", "a_regler"]);
 export const ideaStatusEnum = pgEnum("idea_status", ["nouvelle", "favori", "ignoree", "transformee"]);
-export const resourceSectionEnum = pgEnum("resource_section", ["identite", "documents", "communication", "production", "idees"]);
+export const resourceSectionEnum = pgEnum("resource_section", ["identite", "documents", "communication", "production", "idees", "miniatures", "financier"]);
 export const metricSourceEnum = pgEnum("metric_source", ["api", "manuel"]);
 export const authTokenTypeEnum = pgEnum("auth_token_type", ["invitation", "reinitialisation"]);
 
@@ -588,6 +588,12 @@ export const watchEvents = pgTable("watch_events", {
   favorite: boolean("favorite").notNull().default(false),
   workflow: varchar("workflow", { length: 20 }).$type<"a_contacter" | "a_organiser" | "participation" | "participe" | null>(),
   attendees: varchar("attendees", { length: 10 }).$type<"eliott" | "arthur" | "both" | null>(),
+  accreditationStatus: varchar("accreditation_status", { length: 12 }).$type<"ouvert" | "a_venir" | "ferme" | "indisponible" | null>(),
+  pressContact: text("press_contact"),
+  pressUrl: text("press_url"),
+  pressDeadline: date("press_deadline"),
+  pressConditions: text("press_conditions"),
+  accreditationWorkflow: varchar("accreditation_workflow", { length: 20 }).$type<"a_contacter" | "demande_envoyee" | "en_attente" | "acceptee" | "refusee" | null>(),
   notes: text("notes"),
   calendarEventId: uuid("calendar_event_id").references(() => events.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -616,3 +622,32 @@ export const watchRuns = pgTable("watch_runs", {
   startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
+
+/* ───────────── Refonte : idées de l'équipe (100 % manuelles) ───────────── */
+export const teamIdeas = pgTable("team_ideas", {
+  id: id(),
+  title: varchar("title", { length: 300 }).notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 60 }),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index("team_ideas_created_idx").on(t.createdAt)]);
+
+/* ───────────── Documents financiers à recevoir / intégrer ───────────── */
+export const financeDocuments = pgTable("finance_documents", {
+  id: id(),
+  title: varchar("title", { length: 300 }).notNull(),
+  kind: varchar("kind", { length: 30 }).notNull().default("facture"),
+  status: varchar("status", { length: 12 }).$type<"a_recevoir" | "a_integrer" | "integree">().notNull().default("a_recevoir"),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  episodeId: uuid("episode_id").references(() => episodes.id, { onDelete: "set null" }),
+  dueDate: date("due_date"),
+  note: text("note"),
+  automationKey: varchar("automation_key", { length: 120 }),
+  addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
+  addedAt: timestamp("added_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex("finance_documents_key_unique").on(t.automationKey).where(sql`${t.automationKey} is not null`)]);

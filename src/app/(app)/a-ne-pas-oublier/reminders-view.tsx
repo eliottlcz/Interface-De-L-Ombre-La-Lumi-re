@@ -6,11 +6,13 @@ import { Card, EmptyState, PageHeader, Segmented, Select } from "@/components/ui
 import { REMINDER_LABEL, type Reminder, type ReminderKind } from "@/lib/reminder-labels";
 import { addDaysISO, relativeDay, todayISO, formatDate } from "@/lib/dates";
 import { ChevronRight } from "lucide-react";
+import { AgendaSection } from "@/components/agenda";
+import type { AgendaEvent } from "@/lib/agenda";
 
 const ORDER: ReminderKind[] = ["tache_retard", "relance", "a_contacter", "reponse_attente", "tournage", "preparation", "montage", "validation", "publication", "autorisation", "tache_echeance", "finance"];
 const URG_LABEL = { retard: "En retard", aujourdhui: "Aujourd'hui", semaine: "Dans les 7 jours", plus_tard: "Plus tard", sans_date: "Sans date" } as const;
 
-export function RemindersView({ reminders, users, meId }: { reminders: Reminder[]; users: { id: string; label: string }[]; meId: string }) {
+export function RemindersView({ reminders, users, meId, agenda, canEdit }: { reminders: Reminder[]; users: { id: string; label: string }[]; meId: string; agenda: AgendaEvent[]; canEdit: boolean }) {
   const [who, setWho] = useState("");
   const [by, setBy] = useState<"urgence" | "type" | "responsable">("urgence");
   const list = useMemo(() => reminders.filter((r) => !who || (who === "moi" ? r.ownerId === meId : who === "aucun" ? !r.ownerId : r.ownerId === who)), [reminders, who, meId]);
@@ -26,7 +28,9 @@ export function RemindersView({ reminders, users, meId }: { reminders: Reminder[
   return (
     <div>
       <PageHeader eyebrow="À ne pas oublier" title="Rien ne reste dans l'ombre"
-        description="Toutes les échéances du média, rassemblées automatiquement : contacts, relances, tournages, montages, validations, publications, autorisations, tâches et finances." />
+        description="Vos agendas (Eliott, Arthur, commun) et toutes les échéances du média, rassemblées automatiquement : contacts, relances, tournages, montages, validations, publications, autorisations, tâches et finances." />
+
+      <AgendaSection events={agenda} users={users} meId={meId} canEdit={canEdit} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {[["En retard", late, "text-alert"], ["Aujourd'hui", list.filter((r) => r.urgency === "aujourdhui").length, "text-gold"], ["7 prochains jours", list.filter((r) => r.urgency === "semaine").length, ""], ["Au total", list.length, ""]].map(([l, n, c]) => (

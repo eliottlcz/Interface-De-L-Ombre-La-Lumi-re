@@ -51,12 +51,13 @@ export const EVENT_TYPE = {
   prise_contact: "Prise de contact", relance: "Relance", interview: "Interview", tournage: "Tournage",
   montage: "Montage", validation: "Validation", pub_youtube: "Publication YouTube",
   pub_instagram: "Publication Instagram", pub_tiktok: "Publication TikTok", pub_podcast: "Publication podcast", autre: "Autre",
+  rappel: "Rappel personnel", rendez_vous: "Rendez-vous", echeance: "Échéance",
 } as const;
 /** Couleurs des événements : déclinaisons de la charte (or, crème, gris, olive) — pas de couleurs arbitraires. */
 export const EVENT_COLOR: Record<keyof typeof EVENT_TYPE, string> = {
   prise_contact: "#8F8A80", relance: "#A79449", interview: "#F5F4F0", tournage: "#DFC662",
   montage: "#594F27", validation: "#C9B04F", pub_youtube: "#DFC662", pub_instagram: "#DFC662",
-  pub_tiktok: "#DFC662", pub_podcast: "#DFC662", autre: "#5c5850",
+  pub_tiktok: "#DFC662", pub_podcast: "#DFC662", autre: "#5c5850", rappel: "#F5F4F0", rendez_vous: "#C9B04F", echeance: "#E2725B",
 };
 
 export const CONTENT_KIND = {
@@ -86,13 +87,18 @@ export const FOR_WHOM_LABEL = { commun: "Commun (les deux associés)", eliott: "
 export const INCOME_CATEGORIES = ["sponsoring", "subvention", "vente", "autre_recette"] as const;
 
 export const RESOURCE_SECTION = {
-  identite: "Identité visuelle", documents: "Documents", communication: "Communication", production: "Production", idees: "Idées",
+  identite: "Identité visuelle", miniatures: "Miniatures YouTube", communication: "Médias et communication",
+  documents: "Documents administratifs", financier: "Factures et documents financiers", production: "Modèles et documents de travail", idees: "Idées (ancien)",
 } as const;
+/** Rubriques affichées en onglets (l'ancienne rubrique « Idées » est rattachée aux modèles et documents de travail). */
+export const RESOURCE_TABS = ["identite", "miniatures", "communication", "documents", "financier", "production"] as const;
 export const RESOURCE_CATEGORIES: Record<keyof typeof RESOURCE_SECTION, string[]> = {
-  identite: ["Logo", "Charte graphique", "Couleurs", "Typographies", "Templates", "Miniatures", "Éléments graphiques"],
-  documents: ["Média kit", "Présentation du média", "Documents administratifs", "Contrats", "Autorisations"],
-  communication: ["Mail type", "Mail de prospection", "Mail de relance", "Mail de refus", "Message Instagram", "Script de contact"],
-  production: ["Checklist", "Informations studio", "Matériel", "Processus de montage", "Calendrier éditorial"],
+  identite: ["Logo", "Déclinaison de logo", "Charte graphique", "Couleurs", "Typographies", "Éléments graphiques", "Templates"],
+  miniatures: ["Miniature publiée", "Miniature en cours", "Modèle de miniature"],
+  communication: ["Média kit", "Présentation du média", "Visuel de communication", "Mail type", "Mail de prospection", "Mail de relance", "Mail de refus", "Message Instagram", "Script de contact"],
+  documents: ["Document administratif", "Contrat", "Autorisation", "Statuts"],
+  financier: ["Facture", "Devis", "Justificatif", "Document financier"],
+  production: ["Checklist", "Informations studio", "Matériel", "Processus de montage", "Calendrier éditorial", "Modèle de document", "Idée / piste"],
   idees: ["Format vidéo", "Sujet d'interview", "Invité à approcher", "Angle éditorial", "Collaboration", "Événement", "Communication", "Autre idée"],
 };
 

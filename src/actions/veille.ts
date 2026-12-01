@@ -6,7 +6,7 @@ import { assertPermission } from "@/lib/auth/session";
 import { run, userError } from "@/lib/actions";
 import { audit } from "@/lib/audit";
 import { addDaysISO, parisToUtc, todayISO } from "@/lib/dates";
-import { dedupeKey, WATCH_CATEGORIES, WORKFLOW_LABEL, type WatchCategory } from "@/lib/veille-core";
+import { ACCRED_WORKFLOW_LABEL, dedupeKey, WATCH_CATEGORIES, WORKFLOW_LABEL, type WatchCategory } from "@/lib/veille-core";
 import { runVeilleBatch } from "@/lib/veille";
 
 const blank = (v: unknown) => (v === "" || v === undefined ? null : v);
@@ -27,6 +27,8 @@ const EventInput = z.object({
   websiteUrl: optUrl, ticketUrl: optUrl, peopleText: optStr(2000), sourceUrl: optUrl,
   priority: z.preprocess((v) => (v === "" || v === undefined || v === null ? null : Number(v)), z.number().int().min(1).max(4).nullable()),
   editorialInterest: optStr(1500), notes: optStr(5000),
+  accreditationStatus: z.preprocess(blank, z.enum(["ouvert", "a_venir", "ferme", "indisponible"]).nullable()),
+  pressContact: optStr(500), pressUrl: optUrl, pressDeadline: optDate, pressConditions: optStr(1500),
 });
 export type WatchEventInput = z.input<typeof EventInput>;
 
@@ -41,7 +43,8 @@ export async function saveWatchEvent(id: string | null, input: WatchEventInput) 
     const key = dedupeKey(v.title, v.startsOn, v.city);
     const common = { scope: v.scope, title: v.title, description: v.description, category: v.category, startsOn: v.startsOn, startsTime: v.startsTime, endsOn: v.endsOn, venue: v.venue, city: v.city, country: v.country,
       priceText: v.priceText, isFree: v.isFree, accessConditions: v.accessConditions, registrationRequired: v.registrationRequired, registrationDeadline: v.registrationDeadline,
-      websiteUrl: v.websiteUrl, ticketUrl: v.ticketUrl, priority: v.priority, editorialInterest: v.editorialInterest, notes: v.notes, updatedAt: new Date() };
+      websiteUrl: v.websiteUrl, ticketUrl: v.ticketUrl, priority: v.priority, editorialInterest: v.editorialInterest, notes: v.notes,
+      accreditationStatus: v.accreditationStatus, pressContact: v.pressContact, pressUrl: v.pressUrl, pressDeadline: v.pressDeadline, pressConditions: v.pressConditions, updatedAt: new Date() };
     let rid = id;
     if (id) {
       await db.update(s.watchEvents).set({ ...common, dedupeKey: key, ...(people.length ? { people } : {}) }).where(eq(s.watchEvents.id, id));
@@ -176,14 +179,28 @@ export async function removeWatchLink(id: string, kind: "tache" | "contact_renco
   });
 }
 
-/** Lance une recherche immédiate (2 recherches planifiées) — la veille automatique, elle, tourne seule chaque matin. */
+/** Actualise immédiatement le flux officiel de la Ville de Paris (sans IA) — le même lot tourne seul chaque matin. */
 export async function runVeilleNow() {
   return run(async () => {
     const u = await assertPermission("idees.generer");
-    const r = await runVeilleBatch({ trigger: "manuel", maxJobs: 2, deadlineMs: 200_000, parallel: 2, skipMaintenance: true });
-    await audit({ userId: u.id, action: "veille.recherche_manuelle", summary: r.message });
-    if (r.status === "non_configure") { if (!r.feedOk) userError(r.message); return { ok: true as const, message: r.message }; }
-    if (r.status === "erreur") userError(`Recherche en échec : ${r.errors[0] ?? "erreur inconnue"}`);
+    const r = await runVeilleBatch({ trigger: "manuel" });
+    await audit({ userId: u.id, action: "veille.actualisation", summary: r.message });
+    if (r.status === "erreur") userError(r.message);
     return { ok: true as const, message: r.message };
+  });
+}
+
+const AccredPatch = z.object({
+  workflow: z.enum(["a_contacter", "demande_envoyee", "en_attente", "acceptee", "refusee", "aucun"]),
+});
+/** Suivi de la demande d'accréditation presse. */
+export async function setAccreditationWorkflow(id: string, workflow: z.input<typeof AccredPatch>["workflow"]) {
+  return run(async () => {
+    const u = await assertPermission("idees.generer");
+    const p = AccredPatch.parse({ workflow });
+    const [e] = await db.update(s.watchEvents).set({ accreditationWorkflow: p.workflow === "aucun" ? null : p.workflow, updatedAt: new Date() }).where(eq(s.watchEvents.id, id)).returning();
+    if (!e) userError("Événement introuvable");
+    await audit({ userId: u.id, action: "veille.accreditation", entityType: "watch_event", entityId: id, summary: `Accréditation « ${e.title} » → ${p.workflow === "aucun" ? "aucun suivi" : ACCRED_WORKFLOW_LABEL[p.workflow]}` });
+    return { ok: true as const, message: "Suivi de l'accréditation enregistré" };
   });
 }

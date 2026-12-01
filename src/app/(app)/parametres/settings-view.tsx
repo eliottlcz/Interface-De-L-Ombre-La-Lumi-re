@@ -16,7 +16,7 @@ type Props = {
   me: { id: string; name: string; email: string; title: string; role: Role; permissions: Permission[] };
   perms: { admin: boolean; permissions: boolean; integrations: boolean; journal: boolean; exports: boolean };
   users: U[]; invites: { id: string; email: string; name: string | null; role: Role | null; expiresAt: string }[]; integrations: Integ[];
-  system: { mail: boolean; encryption: boolean; ai: boolean; aiModel: string; cron: boolean; directDb: boolean };
+  system: { mail: boolean; encryption: boolean; cron: boolean; directDb: boolean };
   permissionCatalog: Record<string, string>; rolePermissions: Record<Role, Permission[]>;
   audits: { id: string; name: string | null; summary: string; action: string; at: string }[];
   logins: { id: string; email: string; success: boolean; ip: string | null; ua: string | null; reason: string | null; at: string }[];
@@ -171,9 +171,8 @@ function Integrations({ integrations, perms, system }: Props) {
   const { exec } = useAction();
   const items: { label: string; ok: boolean; text: string }[] = [
     { label: "Chiffrement des secrets", ok: system.encryption, text: system.encryption ? "VAULT_MASTER_KEY présente : coffre-fort et jetons chiffrés (AES-256-GCM)." : "VAULT_MASTER_KEY absente : coffre-fort et intégrations OAuth inutilisables." },
-    { label: "Intelligence artificielle (idées du jour)", ok: system.ai, text: system.ai ? `Clé configurée · modèle ${system.aiModel}` : "GEMINI_API_KEY (gratuite) ou ANTHROPIC_API_KEY absente : module en attente de configuration." },
     { label: "E-mails (invitations, réinitialisation)", ok: system.mail, text: system.mail ? "Resend configuré." : "RESEND_API_KEY / MAIL_FROM absents : les liens s'affichent pour être transmis à la main. Notifications par e-mail : option future." },
-    { label: "Tâche quotidienne", ok: system.cron, text: system.cron ? "CRON_SECRET présent : rappels, idées et synchronisations chaque matin." : "CRON_SECRET absent : rien ne s'exécute automatiquement." },
+    { label: "Tâche quotidienne", ok: system.cron, text: system.cron ? "CRON_SECRET présent : rappels et synchronisations chaque matin." : "CRON_SECRET absent : rien ne s'exécute automatiquement." },
     { label: "Synchronisation temps réel", ok: true, text: "Vérification toutes les 4 secondes sur chaque appareil ouvert, sans connexion permanente." },
   ];
   return (

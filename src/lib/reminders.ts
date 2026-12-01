@@ -104,6 +104,12 @@ export async function getReminders(user: CurrentUser): Promise<Reminder[]> {
     for (const f of fs) push({ key: `f:${f.id}`, kind: "finance", title: f.description, detail: f.amountCents === null ? "Montant à renseigner" : `${(f.amountCents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" })} à régler`, date: f.dueDate, ownerId: f.ownerId, href: `/finances?op=${f.id}` });
   }
 
+  if (can(user, "finances.voir")) {
+    // Rappel persistant : reste actif tant que le document attendu n'est pas intégré ; sans échéance, il remonte chaque jour.
+    const docs = await db.select().from(s.financeDocuments).where(ne(s.financeDocuments.status, "integree"));
+    for (const d of docs) push({ key: `fd:${d.id}`, kind: "finance", title: `Intégrer : ${d.title}`, detail: d.status === "a_recevoir" ? "Document à recevoir puis à joindre" : "Document à intégrer", date: d.dueDate ?? today, ownerId: d.ownerId, href: `/finances?doc=${d.id}` });
+  }
+
   const rank: Record<Urgency, number> = { retard: 0, aujourdhui: 1, semaine: 2, plus_tard: 3, sans_date: 4 };
   out.sort((a, b) => rank[a.urgency] - rank[b.urgency] || (a.date ?? "9999").localeCompare(b.date ?? "9999"));
   return out;

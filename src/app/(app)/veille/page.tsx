@@ -2,13 +2,12 @@ import { desc, eq, gte, ne, and, inArray, sql } from "drizzle-orm";
 import { requirePagePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { db, schema as s } from "@/lib/db";
-import { isAiConfigured, aiProvider } from "@/lib/ai-config";
 import { addDaysISO, todayISO } from "@/lib/dates";
 import { listContactOptions } from "@/lib/queries";
 import { VeilleView, type WatchRow } from "./veille-view";
 
 export const metadata = { title: "Veille & opportunités" };
-export const maxDuration = 300; // la recherche immédiate lance des recherches IA
+export const maxDuration = 120; // l'actualisation immédiate lit le flux officiel de la Ville de Paris
 
 export default async function VeillePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requirePagePermission("idees.voir");
@@ -27,13 +26,12 @@ export default async function VeillePage({ searchParams }: { searchParams: Promi
     sources: r.sources, people: r.people, editorialInterest: r.editorialInterest, interviewOpportunities: r.interviewOpportunities, networkingPotential: r.networkingPotential,
     partnershipPotential: r.partnershipPotential, scores: r.scores, priority: r.priority, priorityReason: r.priorityReason, recommendation: r.recommendation,
     opportunityTypes: r.opportunityTypes, status: r.status, statusNote: r.statusNote, origin: r.origin, linkOk: r.linkOk, favorite: r.favorite, workflow: r.workflow,
-    attendees: r.attendees, notes: r.notes, calendarEventId: r.calendarEventId, lastCheckedAt: r.lastCheckedAt.toISOString(),
+    attendees: r.attendees, notes: r.notes, accreditationStatus: r.accreditationStatus, pressContact: r.pressContact, pressUrl: r.pressUrl, pressDeadline: r.pressDeadline, pressConditions: r.pressConditions, accreditationWorkflow: r.accreditationWorkflow, calendarEventId: r.calendarEventId, lastCheckedAt: r.lastCheckedAt.toISOString(),
     links: links.filter((l) => l.eventId === r.id).map((l) => ({ kind: l.kind, refId: l.refId, label: l.label })),
   }));
   const lastOk = runs.find((r) => r.status === "succes");
   return <VeilleView events={events} today={today} contacts={contacts} openId={sp.fiche ?? null}
     canEdit={can(user, "idees.generer")} canCalendar={can(user, "calendrier.modifier")} canTask={can(user, "taches.modifier")} canCrm={can(user, "crm.modifier")}
-    ai={{ configured: isAiConfigured(), provider: aiProvider() }}
     runs={runs.map((r) => ({ id: r.id, job: r.jobKey, trigger: r.trigger, status: r.status, message: r.message, at: r.startedAt.toISOString() }))}
     lastSuccessAt={lastOk?.startedAt.toISOString() ?? null} />;
 }

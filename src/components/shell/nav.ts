@@ -10,7 +10,6 @@ export const NAV: NavItem[] = [
   { href: "/idees", label: "Idées du jour", icon: "Lightbulb", perm: "idees.voir" },
   { href: "/veille", label: "Veille & opportunités", icon: "Radar", perm: "idees.voir" },
   { href: "/ressources", label: "Ressources", icon: "FolderOpen", perm: "ressources.voir" },
-  { href: "/miniatures", label: "Miniatures", icon: "ImagePlus", perm: "ressources.voir" },
   { href: "/drive", label: "Google Drive", icon: "HardDrive", perm: "production.voir" },
   { href: "/checklists", label: "Checklists", icon: "ClipboardCheck", perm: "production.voir" },
   { href: "/finances", label: "Finances", icon: "Wallet", perm: "finances.voir" },

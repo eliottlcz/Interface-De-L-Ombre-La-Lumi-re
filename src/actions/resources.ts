@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit";
 
 const blank = (v: unknown) => (v === "" ? null : v);
 const ResInput = z.object({
-  section: z.enum(["identite", "documents", "communication", "production", "idees"]),
+  section: z.enum(["identite", "documents", "communication", "production", "idees", "miniatures", "financier"]),
   category: z.preprocess(blank, z.string().max(80).nullable().optional()),
   title: z.string().trim().min(1, "Le titre est obligatoire").max(300),
   description: z.preprocess(blank, z.string().max(5000).nullable().optional()),

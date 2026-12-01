@@ -8,12 +8,13 @@ import { db, schema as s } from "@/lib/db";
 import { getReminders } from "@/lib/reminders";
 import { loadTasks } from "@/lib/task-queries";
 import { crossPlatform, internalCounts, metricAtOrBefore } from "@/lib/metrics";
-import { isAiConfigured } from "@/lib/ai-config";
 import { addDaysISO, compact, formatDate, timeAgo, todayISO, utcToParis } from "@/lib/dates";
 import { PLATFORMS, type PlatformKey } from "@/lib/labels";
 import { Card, SectionTitle, Avatar, EmptyState } from "@/components/ui";
 import { ReminderRow } from "@/components/dashboard/reminder-list";
 import { HomeTasks } from "./home-tasks";
+import { AgendaOverview } from "@/components/dashboard/agenda-overview";
+import { loadAgendaEvents } from "@/lib/agenda";
 
 export const metadata = { title: "Vue d'ensemble" };
 
@@ -36,7 +37,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
     db.select({ a: s.auditLog, name: s.users.name }).from(s.auditLog).innerJoin(s.users, eq(s.users.id, s.auditLog.userId))
       .where(and(ne(s.auditLog.userId, user.id), eq(s.auditLog.sensitive, false))).orderBy(desc(s.auditLog.createdAt)).limit(8),
     db.select({ id: s.episodes.id, title: s.episodes.title, shootDate: s.episodes.shootDate }).from(s.episodes).where(sql`${s.episodes.shootDate} is not null`),
-    can(user, "idees.voir") ? db.select().from(s.ideas).where(eq(s.ideas.day, today)).limit(2) : Promise.resolve([]),
+    can(user, "idees.voir") ? db.select({ id: s.teamIdeas.id, title: s.teamIdeas.title, description: s.teamIdeas.description, author: s.users.name }).from(s.teamIdeas).leftJoin(s.users, eq(s.users.id, s.teamIdeas.authorId)).orderBy(desc(s.teamIdeas.createdAt)).limit(3) : Promise.resolve([]),
   ]);
   const shootToday = shootsToday.find((e) => utcToParis(e.shootDate!).date === today);
   const nextShoot = shootsToday.filter((e) => utcToParis(e.shootDate!).date >= today).sort((a, b) => a.shootDate!.getTime() - b.shootDate!.getTime())[0];
@@ -48,7 +49,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
     if (past.every((v) => v !== null)) growth = followers.total! - past.reduce<number>((a, v) => a + (v ?? 0), 0);
   }
   const supervise = can(user, "utilisateurs.gerer") ? await loadTasks(and(ne(s.tasks.status, "termine"), sql`${s.tasks.assigneeId} is not null and ${s.tasks.assigneeId} <> ${user.id}`)) : [];
-  const users = await db.select({ id: s.users.id, name: s.users.name }).from(s.users);
+  const users = await db.select({ id: s.users.id, name: s.users.name }).from(s.users).where(eq(s.users.active, true));
+  const agenda = await loadAgendaEvents(today, addDaysISO(today, 30));
   const uname = (id: string | null) => users.find((u) => u.id === id)?.name ?? null;
 
   const kpis: { label: string; value: string; hint: string; href?: string }[] = [
@@ -104,6 +106,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
         </section>
       )}
 
+      <AgendaOverview events={agenda} users={users} meId={user.id} reminders={reminders} />
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <Card className="p-0">
@@ -134,12 +138,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ r
           </Card>
           {can(user, "idees.voir") && (
             <Card className="p-5">
-              <SectionTitle title="Les idées du jour" action={<Link href="/idees" className="text-xs text-gold">Ouvrir →</Link>} />
+              <SectionTitle title="Les idées de l'équipe" action={<Link href="/idees" className="text-xs text-gold">Ouvrir →</Link>} />
               {ideas.length ? ideas.map((i) => (
                 <Link key={i.id} href={`/idees?idee=${i.id}`} className="mb-2 flex gap-3 rounded-xl border border-line p-3 last:mb-0 hover:border-gold">
-                  <Lightbulb className="mt-0.5 size-4 shrink-0 text-gold" /><span><span className="block text-sm font-medium">{i.title}</span><span className="line-clamp-2 text-xs text-muted">{i.description}</span></span>
+                  <Lightbulb className="mt-0.5 size-4 shrink-0 text-gold" /><span><span className="block text-sm font-medium">{i.title}</span><span className="line-clamp-2 text-xs text-muted">{i.description ?? "—"}</span><span className="text-[11px] text-muted">par {i.author ?? "—"}</span></span>
                 </Link>
-              )) : <p className="text-sm text-muted">{isAiConfigured() ? "Les deux idées du jour n'ont pas encore été générées." : "Module en attente de configuration : aucune clé d'IA n'est configurée (Paramètres → Intégrations)."}</p>}
+              )) : <p className="text-sm text-muted">Aucune idée pour l'instant. Ajoutez la première depuis « Idées du jour ».</p>}
             </Card>
           )}
           <Card className="p-5">

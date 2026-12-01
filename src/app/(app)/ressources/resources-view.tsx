@@ -6,7 +6,7 @@ import { Plus, Copy, ExternalLink, Lock, KeyRound, Pencil, Trash2, Download } fr
 import { Badge, Button, Card, Checkbox, ConfirmButton, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, useAction, useToast } from "@/components/ui";
 import { Attachments } from "@/components/attachments";
 import { deleteResource, saveResource, type ResInputT } from "@/actions/resources";
-import { RESOURCE_CATEGORIES, RESOURCE_SECTION } from "@/lib/labels";
+import { RESOURCE_CATEGORIES, RESOURCE_SECTION, RESOURCE_TABS } from "@/lib/labels";
 import type { AttachmentView } from "@/lib/queries";
 import { formatDate } from "@/lib/dates";
 
@@ -14,9 +14,10 @@ type Section = keyof typeof RESOURCE_SECTION;
 export type ResourceRow = { id: string; section: Section; category: string | null; title: string; description: string | null; body: string | null; url: string | null; links: { label: string; url: string }[]; restricted: boolean; updatedAt: string; files: AttachmentView[] };
 
 /** Charte relevée sur les visuels officiels du média (Ressources → Identité visuelle). */
-const PALETTE = [["Noir", "#000000"], ["Or", "#DFC662"], ["Crème", "#F5F4F0"], ["Gris", "#8F8A80"], ["Rayure sombre", "#1B180C"], ["Olive", "#594F27"]];
+const PALETTE = [["Noir Ombre", "#000000"], ["Or Lumière", "#DFC662"], ["Crème Projecteur", "#F5F4F0"], ["Ambre Coulisses", "#7A6316"], ["Gris Régie", "#8F8A80"]];
+export type FinanceFile = { id: string; filename: string; url: string | null; docTitle: string; source: "Facture / document" | "Dépense"; href: string; createdAt: string; by: string | null };
 
-export function ResourcesView({ resources, canEdit, canRestricted, canVault, initialCreate, openId }: { resources: ResourceRow[]; canEdit: boolean; canRestricted: boolean; canVault: boolean; initialCreate: boolean; openId: string | null }) {
+export function ResourcesView({ resources, financeFiles, canEdit, canRestricted, canVault, initialCreate, openId }: { resources: ResourceRow[]; financeFiles: FinanceFile[]; canEdit: boolean; canRestricted: boolean; canVault: boolean; initialCreate: boolean; openId: string | null }) {
   const initial = openId ? resources.find((r) => r.id === openId) : null;
   const [tab, setTab] = useState<Section>(initial?.section ?? "identite");
   const [cat, setCat] = useState("");
@@ -32,9 +33,9 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
         description="Identité visuelle, documents, modèles de messages et savoir-faire de production — au même endroit."
         actions={<>
           {canVault && <Link href="/ressources/coffre-fort" className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-4 text-sm hover:border-gold"><KeyRound className="size-4 text-gold" />Coffre-fort</Link>}
-          {canEdit && <Button variant="gold" onClick={() => setEdit("new")}><Plus className="size-4" />{tab === "idees" ? "Ajouter une idée" : "Ajouter une ressource"}</Button>}
+          {canEdit && <Button variant="gold" onClick={() => setEdit("new")}><Plus className="size-4" />Ajouter une ressource</Button>}
         </>} />
-      <Tabs value={tab} onChange={(v) => { setTab(v); setCat(""); }} className="mb-4" items={(Object.keys(RESOURCE_SECTION) as Section[]).map((k) => ({ value: k, label: RESOURCE_SECTION[k], count: resources.filter((r) => r.section === k).length }))} />
+      <Tabs value={tab} onChange={(v) => { setTab(v); setCat(""); }} className="mb-4" items={RESOURCE_TABS.map((k) => ({ value: k, label: RESOURCE_SECTION[k], count: resources.filter((r) => r.section === k).length }))} />
       <div className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
         <button onClick={() => setCat("")} className={`shrink-0 rounded-full border px-3 py-1 text-xs ${!cat ? "border-gold text-cream" : "border-line text-muted"}`}>Tout</button>
         {RESOURCE_CATEGORIES[tab].map((c) => <button key={c} onClick={() => setCat(c)} className={`shrink-0 rounded-full border px-3 py-1 text-xs ${cat === c ? "border-gold text-cream" : "border-line text-muted"}`}>{c}</button>)}
@@ -47,7 +48,7 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
             <div className="p-6">
               <div className="tag-gold mb-3">Charte officielle</div>
               <p className="mb-4 text-sm text-soft">Relevée sur les visuels officiels du média. Le logo doré est la référence ; la typographie de titre est une grotesque large et très grasse, en capitales.</p>
-              <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {PALETTE.map(([n, h]) => (
                   <button key={h} onClick={() => copy(h)} className="text-left" title={`Copier ${h}`}>
                     <span className="block h-12 rounded-lg border border-line" style={{ background: h }} />
@@ -63,6 +64,20 @@ export function ResourcesView({ resources, canEdit, canRestricted, canVault, ini
               <p className="mt-4 text-xs text-muted">Titres : grotesque large extra-grasse (Archivo Expanded dans le QG) · Texte : Instrument Sans · Citations : serif italique (Instrument Serif). Les fichiers de police d&apos;origine des visuels restent à ajouter ici s&apos;ils diffèrent.</p>
             </div>
           </div>
+        </Card>
+      )}
+
+      {tab === "financier" && (
+        <Card className="mb-6 p-5" data-testid="ressources-financier">
+          <div className="eyebrow mb-1">Documents enregistrés dans Finances</div>
+          <p className="mb-3 text-sm text-muted">Ces fichiers restent stockés dans <Link href="/finances" className="text-gold">Finances</Link> : ils sont consultables ici sans être dupliqués.</p>
+          {financeFiles.length === 0 ? <p className="text-sm text-muted">Aucun document financier joint pour l&apos;instant.</p> : (
+            <ul className="flex flex-col gap-1.5">{financeFiles.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-night px-3 py-2 text-sm">
+                <a href={f.url ?? `/api/attachments/${f.id}`} target="_blank" rel="noopener noreferrer" download className="min-w-0 flex-1 truncate hover:text-gold"><Download className="mr-1.5 inline size-3.5 text-gold" />{f.filename}</a>
+                <span className="text-xs text-muted">{f.docTitle} · {f.source}{f.by ? ` · ajouté par ${f.by}` : ""} · {formatDate(f.createdAt)}</span>
+                <Link href={f.href} className="text-xs text-gold">Voir dans Finances →</Link>
+              </li>))}</ul>)}
         </Card>
       )}
 

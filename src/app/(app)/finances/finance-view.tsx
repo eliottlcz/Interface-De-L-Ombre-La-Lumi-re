@@ -5,6 +5,7 @@ import { Plus, Download, Trash2, Scale, Receipt } from "lucide-react";
 import { Badge, Button, Card, ConfirmButton, EmptyState, Field, Input, Modal, PageHeader, Select, Textarea, useAction, cx } from "@/components/ui";
 import { BarsChart, LinesChart, RankBars } from "@/components/charts";
 import { Attachments } from "@/components/attachments";
+import { FinanceDocsPanel, type FinanceDocRow } from "./finance-docs-panel";
 import { deleteTransaction, saveTransaction, type TxInputT } from "@/actions/finance";
 import { EXPENSE_CATEGORIES, FOR_WHOM_LABEL, INCOME_CATEGORIES, PAYER_LABEL, TX_CATEGORIES } from "@/lib/labels";
 import { computeBalance } from "@/lib/finance-calc";
@@ -23,8 +24,8 @@ const eur0 = (cents: number) => new Intl.NumberFormat("fr-FR", { style: "currenc
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const known = (t: Tx) => t.amountCents !== null && t.date !== null;
 
-export function FinanceView({ txs, episodes, canEdit, canExport, openId, openFiles, initialCreate }: {
-  txs: Tx[]; episodes: { id: string; label: string }[]; canEdit: boolean; canExport: boolean; openId: string | null; openFiles: AttachmentView[]; initialCreate: Kind | null;
+export function FinanceView({ txs, docs, users, openDoc, episodes, canEdit, canExport, openId, openFiles, initialCreate }: {
+  txs: Tx[]; docs: FinanceDocRow[]; users: { id: string; label: string }[]; openDoc: string | null; episodes: { id: string; label: string }[]; canEdit: boolean; canExport: boolean; openId: string | null; openFiles: AttachmentView[]; initialCreate: Kind | null;
 }) {
   const router = useRouter(); const pathname = usePathname(); const sp = useSearchParams();
   const years = [...new Set([todayISO().slice(0, 4), ...txs.filter((t) => t.date).map((t) => t.date!.slice(0, 4))])].sort().reverse();
@@ -65,6 +66,8 @@ export function FinanceView({ txs, episodes, canEdit, canExport, openId, openFil
             <a href="/api/export/finances?format=xlsx" className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-4 text-sm hover:border-gold"><Download className="size-4" />Excel</a></>}
           {canEdit && <><Button onClick={() => setCreating("recette")}><Plus className="size-4" />Recette</Button><Button variant="gold" onClick={() => setCreating("depense")}><Plus className="size-4" />Dépense</Button></>}
         </>} />
+
+      <FinanceDocsPanel docs={docs} users={users} canEdit={canEdit} openId={openDoc} />
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <Select value={year} onChange={(e) => setYear(e.target.value)} className="h-10 w-auto" aria-label="Année">{years.map((y) => <option key={y} value={y}>{y}</option>)}<option value="tout">Toutes les années</option></Select>

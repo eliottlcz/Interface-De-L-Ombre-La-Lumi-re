@@ -3,7 +3,6 @@ import { lt } from "drizzle-orm";
 import { db, schema as s } from "@/lib/db";
 import { safeEqual } from "@/lib/crypto";
 import { runDailyReminders } from "@/lib/automations";
-import { generateDailyIdeas } from "@/lib/ideas";
 import { CONNECTORS, runSync, youtubeKeyConfigured } from "@/lib/integrations/connectors";
 import { getIntegration } from "@/lib/integrations/store";
 import { audit } from "@/lib/audit";
@@ -13,7 +12,7 @@ export const maxDuration = 300;
 
 /**
  * Tâche planifiée quotidienne (Vercel Cron ou tout planificateur) — protégée par CRON_SECRET :
- * rappels d'échéances, idées du jour, synchronisation des statistiques, nettoyage.
+ * rappels d'échéances, synchronisation des statistiques, nettoyage.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -21,7 +20,6 @@ export async function GET(req: Request) {
   if (!secret || !safeEqual(auth, `Bearer ${secret}`)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   const report: Record<string, unknown> = {};
   try { report.rappels = await runDailyReminders(); } catch (e) { report.rappels = { erreur: (e as Error).message }; }
-  try { report.idees = await generateDailyIdeas(null); } catch (e) { report.idees = { erreur: (e as Error).message }; }
   const sync: Record<string, string> = {};
   for (const id of Object.keys(CONNECTORS) as (keyof typeof CONNECTORS)[]) {
     if (!CONNECTORS[id].isConfigured() || !((await getIntegration(id))?.accessTokenEnc || (id === "youtube" && youtubeKeyConfigured()))) { sync[id] = "non connecté"; continue; }

@@ -10,6 +10,12 @@ import { ENTITY_PERMS, isEntityType } from "@/lib/entity-perms";
 const MAX = 15 * 1024 * 1024;
 const ALLOWED = /^(application\/pdf|image\/(png|jpe?g|webp|gif|heic)|text\/(plain|csv)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel|vnd\.oasis\.opendocument\.[a-z.]+|zip))$/;
 
+/** Un document financier attendu devient « intégré » dès qu'un fichier lui est joint : le rappel s'arrête, la traçabilité (qui, quand) est conservée. */
+async function markFinanceDocIntegrated(entityType: string, entityId: string, userId: string) {
+  if (entityType !== "finance_doc") return;
+  await db.update(s.financeDocuments).set({ status: "integree", addedBy: userId, addedAt: new Date(), updatedAt: new Date() }).where(eq(s.financeDocuments.id, entityId));
+}
+
 export async function uploadAttachment(form: FormData) {
   return run(async () => {
     const entityType = String(form.get("entityType")); const entityId = String(form.get("entityId"));
@@ -27,6 +33,7 @@ export async function uploadAttachment(form: FormData) {
       }).returning({ id: s.attachments.id });
       ids.push(a.id);
     }
+    await markFinanceDocIntegrated(entityType, entityId, u.id);
     await audit({ userId: u.id, action: "piece_jointe.ajout", entityType, entityId, summary: `${files.length} fichier(s) ajouté(s)` });
     return { ok: true as const, data: ids, message: files.length > 1 ? `${files.length} fichiers ajoutés` : "Fichier ajouté" };
   });
@@ -38,6 +45,7 @@ export async function addLinkAttachment(input: { entityType: string; entityId: s
     const u = await assertPermission(ENTITY_PERMS[input.entityType].write);
     const url = z.url({ message: "Lien invalide" }).parse(input.url.trim());
     const [a] = await db.insert(s.attachments).values({ entityType: input.entityType, entityId: z.uuid().parse(input.entityId), filename: input.name.trim() || url, url, uploadedBy: u.id }).returning({ id: s.attachments.id });
+    await markFinanceDocIntegrated(input.entityType, input.entityId, u.id);
     return { ok: true as const, data: a.id, message: "Lien ajouté" };
   });
 }

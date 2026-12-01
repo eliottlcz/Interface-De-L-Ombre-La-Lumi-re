@@ -13,7 +13,7 @@ import { weeklyRule } from "@/lib/recurrence";
 const blank = (v: unknown) => (v === "" ? null : v);
 const EventInput = z.object({
   title: z.string().trim().min(1, "Le titre est obligatoire").max(300),
-  type: z.enum(["prise_contact", "relance", "interview", "tournage", "montage", "validation", "pub_youtube", "pub_instagram", "pub_tiktok", "pub_podcast", "autre"]),
+  type: z.enum(["prise_contact", "relance", "interview", "tournage", "montage", "validation", "pub_youtube", "pub_instagram", "pub_tiktok", "pub_podcast", "autre", "rappel", "rendez_vous", "echeance"]),
   day: z.iso.date({ message: "Date invalide" }),
   allDay: z.boolean().default(false),
   start: z.preprocess(blank, z.string().regex(/^\d{2}:\d{2}$/).nullable().optional()),
