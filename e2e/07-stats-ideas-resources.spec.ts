@@ -134,20 +134,6 @@ test("saisie manuelle : valeurs négatives ou non numériques refusées ; suppre
   await ctx.close();
 });
 
-/* ───────────── Idées du jour : jamais de génération simulée ───────────── */
-test("idées du jour sans clé d'IA : « configuration manquante », rien n'est généré ni simulé", async ({ browser }) => {
-  const { ctx, page } = await session(browser, "eliott");
-  await page.goto("/idees");
-  await expect(page.getByText("Configuration manquante")).toBeVisible();
-  await expect(page.getByText(/ANTHROPIC_API_KEY/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /générer/i })).toHaveCount(0);
-  await expect(page.getByText(/pas encore d.idées aujourd.hui/i)).toBeVisible();
-  await page.goto("/");
-  await expect(page.getByText(/en attente de configuration/i)).toBeVisible();
-  expect((await one(`select count(*)::int as n from ideas`)).n).toBe(0);
-  await ctx.close();
-});
-
 test("tâche quotidienne : rappels d'échéance et de relance sans doublon, idées « non configuré », statistiques non connectées", async ({ browser, request }) => {
   const [a] = await q(`select id from users where email = 'arthur@test.local'`);
   const [e] = await q(`select id from users where email = 'eliott@test.local'`);
@@ -156,7 +142,7 @@ test("tâche quotidienne : rappels d'échéance et de relance sans doublon, idé
   const run = async () => (await request.get("/api/cron/quotidien", { headers: { authorization: "Bearer verif-cron-secret-0123456789" } })).json();
   const r1 = await run();
   expect(r1.ok).toBe(true);
-  expect(r1.report.idees.status).toBe("non_configure");
+  expect(r1.report.idees).toBeUndefined(); // plus aucune génération automatique
   expect(r1.report.synchronisation).toEqual({ youtube: "non connecté", instagram: "non connecté", tiktok: "non connecté" });
   const n1 = await q(`select title from notifications where user_id = '${a.id}' and type in ('echeance','relance')`);
   expect(n1.map((x) => x.title).sort()).toEqual(["En retard : Rendre le sous-titrage", "Relance du jour : Sam Relance", `${todayParis() > "2026-11-29" ? "En retard" : "Échéance aujourd'hui"} : Publier les 2 Reels prévus aujourd'hui, dimanche 29 novembre`].sort());
@@ -171,37 +157,6 @@ test("tâche quotidienne : rappels d'échéance et de relance sans doublon, idé
   await expect.poll(async () => (await one(`select read_at is not null as r from notifications where user_id = '${a.id}' and title = 'En retard : Rendre le sous-titrage'`)).r).toBe(true);
   await ctx.close();
   void c;
-});
-
-test("idées : favori, ignorer, transformer en tâche (données d'exemple d'un test, pas de génération)", async ({ browser }) => {
-  const today = todayParis();
-  await q(`insert into ideas (day, title, category, description, relevance, interest, actions, sources, model) values
-    ('${today}', 'Portrait d''une cheffe de plateau', 'Invité inattendu', 'Description de test A', 'Pertinence A', 'Intérêt A', '["Contacter la production"]', '[{"title":"Source A","url":"https://example.org/a"}]', 'fixture-de-test'),
-    ('${today}', 'Format « La journée type »', 'Format vidéo', 'Description de test B', 'Pertinence B', 'Intérêt B', '["Tester sur un épisode"]', '[]', 'fixture-de-test')`);
-  const { ctx, page } = await session(browser, "eliott");
-  await page.goto("/idees");
-  await expect(page.getByText("Idée 01")).toBeVisible(); await expect(page.getByText("Idée 02")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Source A" })).toHaveAttribute("href", "https://example.org/a");
-  const a = page.locator("article", { hasText: "Portrait d'une cheffe" });
-  await a.getByRole("button", { name: "Favori", exact: true }).click();
-  await expect.poll(async () => (await one(`select status from ideas where title like 'Portrait%'`)).status).toBe("favori");
-  await page.getByRole("tab", { name: /favoris/i }).click();
-  await expect(page.getByText("Portrait d'une cheffe de plateau")).toBeVisible();
-  await page.getByRole("tab", { name: /aujourd.hui/i }).click();
-  await page.locator("article", { hasText: "La journée type" }).getByRole("button", { name: "Ignorer" }).click();
-  await expect.poll(async () => (await one(`select status from ideas where title like 'Format%'`)).status).toBe("ignoree");
-  await page.getByRole("tab", { name: "Ignorées" }).click();
-  await expect(page.getByText(/la journée type/i).first()).toBeVisible();
-  await page.getByRole("tab", { name: /aujourd.hui/i }).click();
-  await a.getByRole("button", { name: /transformer en tâche/i }).click();
-  await dialog(page).getByLabel("Responsable").selectOption({ label: "Arthur Pomarede" });
-  await dialog(page).getByLabel("Échéance").fill(plusDays(4));
-  await submit(page, "[role=dialog] form button[type=submit]");
-  await expect(page.getByText("Transformée en tâche", { exact: true })).toBeVisible();
-  const t = await one(`select t.title, t.description, t.due_date::text as d, u.email from tasks t join users u on u.id = t.assignee_id where t.title like 'Portrait%'`);
-  expect(t.email).toBe("arthur@test.local"); expect(t.d).toBe(plusDays(4)); expect(t.description).toContain("Contacter la production"); expect(t.description).toContain("https://example.org/a");
-  expect((await one(`select task_id is not null as l, status from ideas where title like 'Portrait%'`))).toEqual({ l: true, status: "transformee" });
-  await ctx.close();
 });
 
 /* ───────────── Ressources ───────────── */

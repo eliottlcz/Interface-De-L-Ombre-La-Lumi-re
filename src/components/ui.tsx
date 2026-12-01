@@ -13,7 +13,7 @@ export { clsx as cx };
 
 /* ───────── Boutons ───────── */
 type BtnVariant = "gold" | "ghost" | "outline" | "danger" | "cream";
-const btnBase = "touch-lg inline-flex items-center justify-center gap-2 rounded-full px-4 h-10 text-sm font-semibold transition disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap";
+const btnBase = "touch-lg btn-charte inline-flex items-center justify-center gap-2 rounded-full px-5 h-11 text-[13px] transition disabled:opacity-50 disabled:pointer-events-none select-none whitespace-nowrap";
 const btnVariants: Record<BtnVariant, string> = {
   gold: "btn-light bg-gold text-black hover:bg-[#e8d27a] active:scale-[0.98]",
   cream: "bg-cream text-black hover:bg-white active:scale-[0.98]",

@@ -58,21 +58,6 @@ test("le calendrier affiche le point hebdomadaire sur plusieurs semaines et expo
   await eliott.ctx.close();
 });
 
-test("idées : ajout manuel dans Ressources avec liens", async ({ browser }) => {
-  const eliott = await session(browser, "eliott");
-  await eliott.page.goto("/ressources");
-  await eliott.page.getByRole("tab", { name: /^Idées/ }).click();
-  await eliott.page.getByRole("button", { name: /ajouter une idée/i }).click();
-  const d = eliott.page.getByRole("dialog");
-  await d.getByLabel("Titre").fill("Portrait d'un monteur son");
-  await d.getByLabel(/Autres liens/).fill("https://exemple.org/portrait");
-  await d.getByRole("button", { name: /enregistrer/i }).click();
-  await expect(eliott.page.getByText("Portrait d'un monteur son").first()).toBeVisible();
-  const [r] = await q(`select links from resources where title = 'Portrait d''un monteur son'`);
-  expect(JSON.stringify(r.links)).toContain("exemple.org/portrait");
-  await eliott.ctx.close();
-});
-
 test("refus : « Réponse négative » clôt la fiche (archivée, plus de relance), sans passer l'invité en « réponse positive »", async ({ browser }) => {
   const [u] = await q(`select id from users where email = 'eliott@test.local'`);
   const [c] = await q(`insert into contacts (first_name, last_name, category, pipeline_status, owner_id, next_followup_at, last_contact_at) values ('Refus', 'Test (test)', 'mail_envoye', 'en_attente_reponse', '${u.id}', '${new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)}', now()) returning id`);

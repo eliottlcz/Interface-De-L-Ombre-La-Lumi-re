@@ -5,7 +5,8 @@
 
 /*
  * Charte « De l'Ombre à la Lumière » — relevée sur les visuels officiels :
- * noir #000, or #DFC662, crème #F5F4F0, gris #8F8A80, rayure sombre #1B180C, olive #594F27.
+ * Charte graphique officielle : Noir Ombre #000000, Or Lumière #DFC662, Crème Projecteur #F5F4F0, Ambre Coulisses #7A6316, Gris Régie #8F8A80.
+ * Aplats unis (aucun dégradé), boutons en pilule (Archivo ExtraBold capitales, 44 px minimum au toucher), icônes au trait de 2 px.
  * Titres : grotesque très large et grasse en capitales (Archivo, largeur 125, graisse 800).
  * Texte : Instrument Sans. Citations : Instrument Serif italique.
  */
@@ -21,8 +22,9 @@
   --color-soft: #bdb8ad;
   --color-cream: #f5f4f0;
   --color-gold: #dfc662;
-  --color-gold-deep: #a79449;
-  --color-olive: #594f27;
+  --color-amber: #7a6316;
+  --color-gold-deep: #7a6316;
+  --color-olive: #7a6316;
   --color-alert: #e2725b;
   --color-ok: #b9c97a;
 
@@ -59,8 +61,8 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; -webk
 }
 
 /* Halo de lumière (projecteur) des visuels */
-.spotlight { background: radial-gradient(60% 50% at 70% 0%, rgba(223, 198, 98, 0.16), transparent 70%), var(--color-ink); }
-.glow-card { background: radial-gradient(120% 120% at 100% 0%, rgba(223, 198, 98, 0.09), transparent 55%), var(--color-panel); }
+.spotlight { background: var(--color-ink); }
+.glow-card { background: var(--color-panel); }
 
 /* Diagonale dorée de la bannière */
 .stripe-diagonal { position: relative; overflow: hidden; }
@@ -141,3 +143,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { color-sch
     [data-dense] { min-height: 32px; }
   }
 }
+
+/* Boutons de la charte : pilule, Archivo ExtraBold en capitales ; états survol / focus / inactif */
+.btn-charte { font-family: var(--font-display); font-variation-settings: "wdth" 125; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+.btn-charte:focus-visible { outline: 3px solid var(--color-cream); outline-offset: 2px; }
