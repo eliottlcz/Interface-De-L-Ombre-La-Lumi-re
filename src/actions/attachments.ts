@@ -8,7 +8,7 @@ import { audit } from "@/lib/audit";
 import { ENTITY_PERMS, isEntityType } from "@/lib/entity-perms";
 
 const MAX = 15 * 1024 * 1024;
-const ALLOWED = /^(application\/pdf|image\/(png|jpe?g|webp|gif|heic)|text\/(plain|csv)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel|vnd\.oasis\.opendocument\.[a-z.]+|zip))$/;
+const ALLOWED = /^(application\/pdf|image\/(png|jpe?g|webp|gif|heic|heif|avif)|text\/(plain|csv)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel|vnd\.oasis\.opendocument\.[a-z.]+|zip))$/;
 
 /** Un document financier attendu devient « intégré » dès qu'un fichier lui est joint : le rappel s'arrête, la traçabilité (qui, quand) est conservée. */
 async function markFinanceDocIntegrated(entityType: string, entityId: string, userId: string) {

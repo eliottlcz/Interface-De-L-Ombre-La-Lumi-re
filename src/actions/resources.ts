@@ -45,3 +45,23 @@ export async function deleteResource(id: string) {
     return { ok: true as const, message: "Ressource supprimée" };
   });
 }
+
+/** Import de photos (photothèque, Fichiers…) : une ressource « Miniature » par image, avec le fichier stocké et téléchargeable. */
+export async function importMiniatures(form: FormData) {
+  return run(async () => {
+    const u = await assertPermission("ressources.modifier");
+    const files = form.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
+    if (!files.length) userError("Aucune photo sélectionnée");
+    for (const f of files) {
+      if (!/^image\//.test(f.type)) userError(`« ${f.name} » n'est pas une image.`);
+      if (f.size > 15 * 1024 * 1024) userError(`« ${f.name} » dépasse 15 Mo.`);
+    }
+    for (const f of files) {
+      const title = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 300) || "Miniature";
+      const [r] = await db.insert(s.resources).values({ section: "miniatures", category: "Miniature en cours", title, createdBy: u.id }).returning({ id: s.resources.id });
+      await db.insert(s.attachments).values({ entityType: "resource", entityId: r.id, filename: f.name.slice(0, 300), mimeType: f.type, size: f.size, data: Buffer.from(await f.arrayBuffer()), uploadedBy: u.id });
+    }
+    await audit({ userId: u.id, action: "ressource.import_photos", summary: `${files.length} photo(s) importée(s) dans Miniatures YouTube` });
+    return { ok: true as const, message: files.length > 1 ? `${files.length} photos ajoutées aux miniatures` : "Photo ajoutée aux miniatures" };
+  });
+}

@@ -1,11 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Plus, Copy, ExternalLink, Lock, KeyRound, Pencil, Trash2, Download } from "lucide-react";
+import { ImagePlus, Plus, Copy, ExternalLink, Lock, KeyRound, Pencil, Trash2, Download } from "lucide-react";
 import { Badge, Button, Card, Checkbox, ConfirmButton, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, useAction, useToast } from "@/components/ui";
 import { Attachments } from "@/components/attachments";
-import { deleteResource, saveResource, type ResInputT } from "@/actions/resources";
+import { deleteResource, importMiniatures, saveResource, type ResInputT } from "@/actions/resources";
+import { prepareImage } from "@/lib/image-prep";
 import { RESOURCE_CATEGORIES, RESOURCE_SECTION, RESOURCE_TABS } from "@/lib/labels";
 import type { AttachmentView } from "@/lib/queries";
 import { formatDate } from "@/lib/dates";
@@ -24,6 +25,8 @@ export function ResourcesView({ resources, financeFiles, canEdit, canRestricted,
   const [edit, setEdit] = useState<ResourceRow | "new" | null>(initialCreate && canEdit ? "new" : null);
   const [view, setView] = useState<ResourceRow | null>(initial ?? null);
   const toast = useToast();
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photos = useAction();
   const list = resources.filter((r) => r.section === tab && (!cat || r.category === cat));
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast("Copié dans le presse-papiers"); } catch { toast("Copie impossible sur cet appareil", "error"); } };
 
@@ -33,6 +36,16 @@ export function ResourcesView({ resources, financeFiles, canEdit, canRestricted,
         description="Identité visuelle, documents, modèles de messages et savoir-faire de production — au même endroit."
         actions={<>
           {canVault && <Link href="/ressources/coffre-fort" className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong px-4 text-sm hover:border-gold"><KeyRound className="size-4 text-gold" />Coffre-fort</Link>}
+          {canEdit && tab === "miniatures" && <>
+            <input ref={photoInput} type="file" accept="image/*" multiple hidden aria-label="Choisir des photos" onChange={async (e) => {
+              const picked = Array.from(e.target.files ?? []); e.target.value = "";
+              if (!picked.length) return;
+              const fd = new FormData();
+              for (const f of await Promise.all(picked.map(prepareImage))) fd.append("file", f);
+              photos.exec(() => importMiniatures(fd));
+            }} />
+            <Button loading={photos.pending} onClick={() => photoInput.current?.click()}><ImagePlus className="size-4" />Importer des photos</Button>
+          </>}
           {canEdit && <Button variant="gold" onClick={() => setEdit("new")}><Plus className="size-4" />Ajouter une ressource</Button>}
         </>} />
       <Tabs value={tab} onChange={(v) => { setTab(v); setCat(""); }} className="mb-4" items={RESOURCE_TABS.map((k) => ({ value: k, label: RESOURCE_SECTION[k], count: resources.filter((r) => r.section === k).length }))} />
@@ -85,6 +98,7 @@ export function ResourcesView({ resources, financeFiles, canEdit, canRestricted,
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {list.map((r) => (
             <button key={r.id} onClick={() => setView(r)} className="card lightable flex flex-col p-4 text-left">
+              {r.files.find((f) => f.mimeType?.startsWith("image/") && f.hasFile) && /* eslint-disable-next-line @next/next/no-img-element */ <img src={`/api/attachments/${r.files.find((f) => f.mimeType?.startsWith("image/") && f.hasFile)!.id}`} alt={r.title} loading="lazy" className="mb-3 aspect-video w-full rounded-lg border border-line object-cover" />}
               <div className="mb-2 flex flex-wrap gap-1.5">{r.category && <Badge>{r.category}</Badge>}{r.restricted && <Badge tone="gold"><Lock className="size-3" />Restreint</Badge>}</div>
               <div className="font-semibold">{r.title}</div>
               {r.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{r.description}</p>}
@@ -107,7 +121,7 @@ export function ResourcesView({ resources, financeFiles, canEdit, canRestricted,
                 <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-night p-4 font-sans text-sm leading-relaxed">{view.body}</pre>
               </div>
             )}
-            <div><div className="eyebrow mb-2">Fichiers</div><Attachments entityType="resource" entityId={view.id} items={view.files} canEdit={canEdit} /></div>
+            <div><div className="eyebrow mb-2">Fichiers</div><Attachments entityType="resource" entityId={view.id} items={view.files} canEdit={canEdit} accept="image/*,application/pdf,.pdf,.doc,.docx,.xlsx,.csv,.txt,.zip" addLabel="Joindre un fichier ou une photo" /></div>
             {canEdit && <div className="flex justify-end gap-2">
               <ConfirmButton variant="ghost" message={`Supprimer « ${view.title} » ?`} onConfirm={() => { setView(null); void deleteResource(view.id).then(() => location.reload()); }}><Trash2 className="size-4" /></ConfirmButton>
               <Button onClick={() => { setEdit(view); setView(null); }}><Pencil className="size-4" />Modifier</Button>

@@ -6,6 +6,7 @@ import { Button, Input, useAction, useToast, ConfirmButton } from "@/components/
 import { addLinkAttachment, deleteAttachment, uploadAttachment } from "@/actions/attachments";
 import type { AttachmentView } from "@/lib/queries";
 import { timeAgo } from "@/lib/dates";
+import { prepareImage } from "@/lib/image-prep";
 import { MAX_UPLOAD_BYTES, tooBigMessage } from "@/lib/upload-limits";
 
 export function Attachments({ entityType, entityId, items, canEdit, addLabel = "Joindre un fichier", accept, emptyLabel = "Aucun document." }: { entityType: string; entityId: string; items: AttachmentView[]; canEdit: boolean; addLabel?: string; accept?: string; emptyLabel?: string }) {
@@ -32,12 +33,12 @@ export function Attachments({ entityType, entityId, items, canEdit, addLabel = "
       </ul>
       {canEdit && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <input ref={file} type="file" multiple hidden accept={accept} aria-label={addLabel} onChange={(e) => {
+          <input ref={file} type="file" multiple hidden accept={accept} aria-label={addLabel} onChange={async (e) => {
             const fd = new FormData(); fd.set("entityType", entityType); fd.set("entityId", entityId);
             const ok = Array.from(e.target.files ?? []).filter((f) => { if (f.size > MAX_UPLOAD_BYTES) { toast(tooBigMessage(f.name), "error"); return false; } return true; });
             e.target.value = "";
             if (!ok.length) return;
-            for (const f of ok) fd.append("file", f);
+            for (const f of await Promise.all(ok.map(prepareImage))) fd.append("file", f);
             exec(() => uploadAttachment(fd));
           }} />
           <Button size="sm" loading={pending} onClick={() => file.current?.click()}><Paperclip className="size-4" />{addLabel}</Button>

@@ -193,6 +193,24 @@ for (const [name, vp] of [["iPhone", { width: 390, height: 844 }], ["iPad", { wi
   });
 }
 
+test("miniatures : import de plusieurs photos d'un coup (photothèque), aperçu et téléchargement", async ({ browser }) => {
+  await q(`delete from resources where section = 'miniatures' and title like 'photo test%'`);
+  const { ctx, page } = await session(browser, "eliott");
+  await page.goto("/ressources");
+  await page.getByRole("tab", { name: /Miniatures YouTube/ }).click();
+  await page.locator("input[type=file][aria-label='Choisir des photos']").setInputFiles(["public/brand/logo-tile.png", "public/brand/icon-512.png"]);
+  await expect.poll(async () => (await one(`select count(*)::int n from resources r join attachments a on a.entity_id = r.id where r.section = 'miniatures' and a.filename in ('logo-tile.png','icon-512.png')`)).n).toBe(2);
+  await page.reload();
+  await page.getByRole("tab", { name: /Miniatures YouTube/ }).click();
+  await expect(page.locator("img[alt='logo tile']")).toBeVisible();
+  const [att] = await q(`select a.id from attachments a join resources r on r.id = a.entity_id where r.section = 'miniatures' and a.filename = 'icon-512.png' limit 1`);
+  const res = await page.request.get(`/api/attachments/${att.id}`);
+  expect(res.status()).toBe(200); expect(res.headers()["content-type"]).toContain("image/png");
+  await q(`delete from attachments where filename in ('logo-tile.png','icon-512.png') and entity_type = 'resource'`);
+  await q(`delete from resources where section = 'miniatures' and title in ('logo tile','icon 512')`);
+  await ctx.close();
+});
+
 test("nettoyage", async () => {
   await q(`delete from events where title like '%(test)%'`);
   void todayParis;
