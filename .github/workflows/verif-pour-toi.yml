@@ -31,7 +31,9 @@ jobs:
           (async () => {
             const b = await chromium.launch();
             const p = await (await b.newContext(devices['iPhone 13'])).newPage();
-            const errs = []; p.on('pageerror', e => errs.push(e.message));
+            const errs = []; p.on('pageerror', e => { errs.push(e.message); console.log('PAGEERROR', e.message); });
+            p.on('console', m => console.log('CONSOLE', m.type(), m.text()));
+            p.on('requestfailed', q => console.log('REQFAIL', q.url(), q.failure() && q.failure().errorText));
             const r = await p.goto(process.env.URL, { waitUntil: 'networkidle' });
             console.log('HTTP', r.status(), r.headers()['content-type']);
             await p.waitForTimeout(3000);
@@ -48,4 +50,7 @@ jobs:
             await b.close();
           })();
           JS
+          curl -sSL "$URL" -o served.html; curl -sSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/pour-toi/index.html" -o orig.html
+          wc -c served.html orig.html; diff <(head -c 3000 served.html) <(head -c 3000 orig.html) | head -20 || true
+          cmp served.html orig.html || diff served.html orig.html | head -40 || true
           URL="$URL" node t.js
