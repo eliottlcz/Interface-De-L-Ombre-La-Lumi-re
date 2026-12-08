@@ -19,5 +19,5 @@ jobs:
           done
           grep -qi 'content-type: text/html' headers.txt
           grep -q 'Coucou toi' page.html
-          curl -sS -I "https://rawcdn.githack.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/pour-toi/apercu.png" | tee img.txt
+          curl -sS -L -I "https://raw.githubusercontent.com/eliottlcz/Interface-De-L-Ombre-La-Lumi-re/a322f75d9ec4b15dc698e1b5b4e77cec4439b6cd/pour-toi/apercu.png" | tee img.txt
           grep -qi 'content-type: image/png' img.txt
