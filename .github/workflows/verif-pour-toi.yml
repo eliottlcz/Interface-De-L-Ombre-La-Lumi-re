@@ -21,3 +21,13 @@ jobs:
           grep -q 'Coucou toi' page.html
           curl -sS -L -I "https://raw.githubusercontent.com/eliottlcz/Interface-De-L-Ombre-La-Lumi-re/a322f75d9ec4b15dc698e1b5b4e77cec4439b6cd/pour-toi/apercu.png" | tee img.txt
           grep -qi 'content-type: image/png' img.txt
+      - name: La page s'execute dans un vrai navigateur
+        run: |
+          URL="https://rawcdn.githack.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/pour-toi/index.html"
+          google-chrome --headless=new --no-sandbox --disable-gpu --virtual-time-budget=6000 --dump-dom "$URL" > dom.html
+          grep -o 'class="paper"' dom.html | wc -l
+          test "$(grep -o 'class="paper"' dom.html | wc -l)" -eq 8
+          grep -q 'class="kicker rv in"' dom.html
+          google-chrome --headless=new --no-sandbox --disable-gpu --window-size=390,844 --virtual-time-budget=6000 --screenshot=shot.png "$URL"
+          ls -la shot.png
+          echo "Navigateur : page chargee, scripts executes"
