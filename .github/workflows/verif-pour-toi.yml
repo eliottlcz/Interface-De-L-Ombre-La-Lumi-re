@@ -1,0 +1,23 @@
+name: Verification du site pour-toi
+on:
+  push:
+    branches: [claude/romantic-reconciliation-site-kmb5i2]
+    paths: ['pour-toi/**', '.github/workflows/verif-pour-toi.yml']
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Le lien public repond (sans compte)
+        run: |
+          set -x
+          for i in 1 2 3 4 5 6; do
+            URL="https://rawcdn.githack.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/pour-toi/index.html"
+            curl -sS -L -D headers.txt -o page.html "$URL" || true
+            cat headers.txt
+            if grep -qi 'content-type: text/html' headers.txt && grep -q 'Coucou toi' page.html; then echo "OK $URL"; break; fi
+            sleep 20
+          done
+          grep -qi 'content-type: text/html' headers.txt
+          grep -q 'Coucou toi' page.html
+          curl -sS -I "https://rawcdn.githack.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/pour-toi/apercu.png" | tee img.txt
+          grep -qi 'content-type: image/png' img.txt

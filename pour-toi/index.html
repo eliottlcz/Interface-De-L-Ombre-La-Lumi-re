@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FBF3EC">
+<title>Un petit mot pour toi ❤️</title>
+<meta name="description" content="J'ai quelque chose à te dire.">
+<meta property="og:title" content="Un petit mot pour toi ❤️">
+<meta property="og:description" content="J'ai quelque chose à te dire. Ouvre-moi.">
+<meta property="og:type" content="website">
+<!--OG_IMAGE-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23D9646E' d='M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.6.7-1.5 2.2-2.6 4.3-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=Fraunces:ital,opsz,wght,SOFT@0,9..144,400..600,100;1,9..144,300..500,100&display=swap" rel="stylesheet">
+<style>
+:root{
+  --cream:#FBF3EC;
+  --cream-2:#F6E8DF;
+  --paper:#FFFBF7;
+  --powder:#F2D3D1;
+  --powder-2:#EBB9B8;
+  --rose:#D9646E;
+  --rose-deep:#B9485A;
+  --ink:#4A2B33;
+  --ink-soft:#7D5A60;
+  --gold:#D9A86C;
+  --serif:"Fraunces", "Iowan Old Style", Georgia, serif;
+  --sans:"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --hand:"Caveat", "Bradley Hand", "Segoe Print", cursive;
+  --ease:cubic-bezier(.22,.8,.24,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:var(--sans);
+  color:var(--ink);
+  background:var(--cream);
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+/* fond : lumière douce + grain de papier */
+.bg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(120% 70% at 50% -10%, #FDE7E3 0%, rgba(253,231,227,0) 60%),
+    radial-gradient(90% 60% at 100% 110%, #F6DCD6 0%, rgba(246,220,214,0) 55%),
+    radial-gradient(80% 50% at -10% 90%, #FAEBDD 0%, rgba(250,235,221,0) 60%),
+    var(--cream);
+  transition:background 1.2s var(--ease);
+}
+.bg::after{
+  content:"";position:absolute;inset:0;opacity:.35;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .3 0 0 0 0 .3 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#floaters{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.floater{
+  position:absolute;bottom:-40px;will-change:transform,opacity;
+  animation:rise linear forwards;
+}
+.floater svg{display:block;width:100%;height:100%}
+@keyframes rise{
+  0%{transform:translate3d(0,0,0) rotate(var(--r0)) scale(var(--s));opacity:0}
+  10%{opacity:var(--o)}
+  50%{transform:translate3d(var(--dx),-55vh,0) rotate(var(--r1)) scale(var(--s))}
+  85%{opacity:var(--o)}
+  100%{transform:translate3d(calc(var(--dx) * -.4),-112vh,0) rotate(var(--r0)) scale(var(--s));opacity:0}
+}
+canvas#rain{position:fixed;inset:0;z-index:2;pointer-events:none}
+
+/* ---------- structure des écrans ---------- */
+main{position:relative;z-index:3;height:100%;height:100dvh}
+.screen{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  padding:calc(env(safe-area-inset-top) + 74px) 24px calc(env(safe-area-inset-bottom) + 76px);
+  text-align:center;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(18px);
+  transition:opacity .9s var(--ease), transform .9s var(--ease), visibility 0s linear .9s;
+  overflow-y:auto;overflow-x:hidden;
+}
+.screen.active{
+  opacity:1;visibility:visible;pointer-events:auto;transform:none;
+  transition:opacity 1s var(--ease) .25s, transform 1.1s var(--ease) .25s, visibility 0s;
+}
+.screen.leaving{opacity:0;transform:translateY(-14px) scale(.985)}
+.inner{width:100%;max-width:440px;margin:auto}
+
+/* reveal séquentiel */
+.rv{scroll-margin:90px 0 100px;}
+.rv{opacity:0;transform:translateY(12px);filter:blur(3px);transition:opacity .9s var(--ease),transform .9s var(--ease),filter .9s var(--ease)}
+.rv.in{opacity:1;transform:none;filter:none}
+
+/* ---------- typographie ---------- */
+.kicker{
+  font-family:var(--sans);font-size:12px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--ink-soft);opacity:.8;margin-bottom:18px;
+}
+h1{
+  font-family:var(--serif);font-weight:400;font-style:italic;
+  font-variation-settings:"SOFT" 100,"opsz" 144;
+  font-size:clamp(46px,14vw,72px);line-height:1;letter-spacing:-.02em;
+  color:var(--ink);
+}
+h1 .heart-inline{display:inline-block;width:.62em;height:.62em;vertical-align:.02em;margin-left:.08em;animation:beat 2.4s var(--ease) infinite}
+h2{
+  font-family:var(--serif);font-weight:400;font-variation-settings:"SOFT" 100,"opsz" 96;
+  font-size:clamp(28px,8vw,38px);line-height:1.12;letter-spacing:-.01em;
+}
+h2 em{font-style:italic;color:var(--rose-deep)}
+.lead{
+  font-family:var(--serif);font-variation-settings:"SOFT" 100,"opsz" 24;
+  font-size:clamp(18px,5vw,21px);line-height:1.5;color:var(--ink-soft);
+  margin-top:22px;
+}
+.lead b{font-weight:500;color:var(--ink)}
+.hand{font-family:var(--hand);font-weight:500}
+
+/* ---------- boutons ---------- */
+.btn{
+  position:relative;display:inline-flex;align-items:center;gap:10px;
+  margin-top:34px;padding:16px 26px 16px 28px;border:0;border-radius:999px;
+  font-family:var(--sans);font-size:16px;font-weight:500;letter-spacing:.01em;color:#fff;
+  background:linear-gradient(180deg,#E07580 0%, var(--rose) 55%, #CF5866 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset, 0 10px 24px -10px rgba(185,72,90,.6), 0 2px 6px -2px rgba(185,72,90,.35);
+  cursor:pointer;transition:transform .25s var(--ease), box-shadow .25s var(--ease);
+  touch-action:manipulation;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn .arrow{display:inline-block;transition:transform .3s var(--ease)}
+.btn:hover .arrow{transform:translateX(3px)}
+.btn.ghost{
+  background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(74,43,51,.18);
+}
+.btn.ghost:hover{box-shadow:inset 0 0 0 1.5px rgba(74,43,51,.35)}
+.btn .mini{width:16px;height:16px}
+
+/* ---------- écran 1 : enveloppe ---------- */
+.envelope{width:168px;height:128px;margin:0 auto 34px;position:relative;perspective:600px;animation:hover 5s ease-in-out infinite}
+.envelope svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.envelope .flap{transform-origin:50% 0;transition:transform .8s var(--ease);transform-box:fill-box}
+.envelope .letter{transition:transform 1s var(--ease) .35s}
+.envelope.open .flap{transform:rotateX(180deg)}
+.envelope.open .letter{transform:translateY(-46px)}
+.envelope .seal{transform-origin:84px 62px;transition:transform .5s var(--ease),opacity .4s}
+.envelope.open .seal{transform:scale(.4);opacity:0}
+@keyframes hover{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-8px) rotate(1.5deg)}}
+.envelope .shadow{position:absolute;left:18%;right:18%;bottom:-22px;height:12px;border-radius:50%;background:rgba(122,70,78,.14);filter:blur(5px);animation:shadow 5s ease-in-out infinite}
+@keyframes shadow{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
+
+/* ---------- écran 2 : lettre ---------- */
+.letter-card{
+  position:relative;text-align:left;
+  background:var(--paper);
+  border-radius:6px;
+  padding:34px 26px 30px;
+  box-shadow:0 30px 60px -30px rgba(122,70,78,.45), 0 2px 0 rgba(255,255,255,.8) inset, 0 0 0 1px rgba(122,70,78,.07);
+  background-image:linear-gradient(180deg, rgba(255,255,255,0) 40%, rgba(242,211,209,.18));
+}
+.letter-card::before{ /* morceau de washi tape */
+  content:"";position:absolute;top:-12px;left:50%;width:96px;height:24px;transform:translateX(-50%) rotate(-3deg);
+  background:repeating-linear-gradient(45deg, rgba(235,185,184,.85) 0 6px, rgba(242,211,209,.85) 6px 12px);
+  border-radius:2px;box-shadow:0 2px 4px rgba(122,70,78,.12);
+}
+.letter-card p{
+  font-family:var(--serif);font-variation-settings:"SOFT" 100,"opsz" 18;
+  font-size:17.5px;line-height:1.62;color:var(--ink);
+}
+.letter-card p + p{margin-top:14px}
+.letter-card .salut{font-family:var(--hand);font-size:30px;line-height:1;color:var(--rose-deep);margin-bottom:16px}
+.letter-card .sign{font-family:var(--hand);font-size:28px;color:var(--rose-deep);text-align:right;margin-top:18px}
+.letter-card .sign svg{width:18px;height:18px;vertical-align:-2px;margin-left:4px}
+.letter-card em{font-style:italic}
+.screen-letter .inner{padding-top:8px}
+
+/* ---------- écran 3 : bocal ---------- */
+.jar-wrap{position:relative;width:200px;height:224px;margin:4px auto 0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.jar-wrap svg.jar{width:100%;height:100%;overflow:visible}
+.jar-wrap.shake{animation:jarShake .55s var(--ease)}
+@keyframes jarShake{
+  0%{transform:rotate(0)}20%{transform:rotate(-7deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-4deg)}80%{transform:rotate(2deg)}100%{transform:rotate(0)}
+}
+.jar-wrap .tap{
+  position:absolute;right:-26px;top:24px;font-family:var(--hand);font-size:22px;color:var(--rose-deep);
+  transform:rotate(8deg);transition:opacity .5s;
+}
+.jar-wrap .tap svg{position:absolute;left:-30px;top:20px;width:34px;height:30px}
+.jar-wrap .paper{transition:transform .6s var(--ease), opacity .4s}
+.jar-wrap .paper.gone{opacity:0;transform:translateY(-120px) scale(.6)}
+.flyheart{position:fixed;z-index:20;width:34px;height:34px;pointer-events:none}
+.note-stage{position:relative;min-height:190px;margin-top:6px;display:flex;align-items:center;justify-content:center}
+.note{
+  position:relative;width:100%;max-width:340px;
+  background:#FFF8F0;padding:24px 24px 20px;border-radius:4px;
+  box-shadow:0 18px 40px -22px rgba(122,70,78,.55), 0 0 0 1px rgba(122,70,78,.06);
+  transform-origin:50% 100%;
+}
+.note.pop{animation:notePop .7s var(--ease) both}
+.note.wobble{animation:notePop .7s var(--ease) both, wobble 1.2s ease-in-out .7s}
+.note.bounce{animation:notePop .7s var(--ease) both, bounceY .9s var(--ease) .7s}
+@keyframes notePop{0%{opacity:0;transform:translateY(40px) rotate(-8deg) scale(.7)}100%{opacity:1;transform:rotate(var(--rot,-1.5deg))}}
+@keyframes wobble{0%,100%{transform:rotate(var(--rot))}25%{transform:rotate(calc(var(--rot) + 3deg))}75%{transform:rotate(calc(var(--rot) - 3deg))}}
+@keyframes bounceY{0%,100%{transform:rotate(var(--rot)) translateY(0)}35%{transform:rotate(var(--rot)) translateY(-10px)}65%{transform:rotate(var(--rot)) translateY(2px)}}
+.note::before{content:"";position:absolute;top:-9px;left:22px;width:58px;height:18px;transform:rotate(-6deg);
+  background:rgba(242,211,209,.85);box-shadow:0 1px 3px rgba(122,70,78,.12)}
+.note p{font-family:var(--hand);font-size:27px;line-height:1.18;color:var(--ink)}
+.note small{display:block;margin-top:10px;font-family:var(--sans);font-size:13px;color:var(--ink-soft);opacity:.85}
+.note .sticker{position:absolute;right:-12px;bottom:-14px;width:48px;height:48px;border-radius:50%;
+  background:#fff;display:grid;place-items:center;font-size:24px;
+  box-shadow:0 6px 14px -6px rgba(122,70,78,.45);transform:rotate(12deg);animation:stick .5s var(--ease) .45s both}
+@keyframes stick{0%{transform:scale(0) rotate(-30deg)}100%{transform:scale(1) rotate(12deg)}}
+.note-placeholder{font-family:var(--serif);font-style:italic;color:var(--ink-soft);opacity:.75;font-size:17px}
+.counter{display:flex;gap:6px;justify-content:center;margin-top:20px}
+.counter i{width:7px;height:7px;border-radius:50%;background:rgba(74,43,51,.14);transition:background .4s,transform .4s var(--ease)}
+.counter i.on{background:var(--rose);transform:scale(1.25)}
+#toFinal{opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .7s var(--ease),transform .7s var(--ease)}
+#toFinal.show{opacity:1;transform:none;pointer-events:auto}
+
+/* ---------- écran 4 : final ---------- */
+.final-quote{
+  font-family:var(--serif);font-variation-settings:"SOFT" 100,"opsz" 60;
+  font-size:clamp(21px,5.9vw,30px);line-height:1.34;letter-spacing:-.005em;color:var(--ink);
+}
+.final-quote .line{display:block}
+.final-quote .line + .line{margin-top:14px}
+.final-quote em{font-style:italic;color:var(--rose-deep)}
+.love{
+  margin-top:26px;font-family:var(--serif);font-style:italic;font-variation-settings:"SOFT" 100,"opsz" 144;
+  font-size:clamp(44px,13vw,66px);color:var(--rose-deep);line-height:1;
+}
+.love svg{width:.55em;height:.55em;vertical-align:.04em;margin-left:.1em;animation:beat 1.6s var(--ease) infinite}
+@keyframes beat{0%,100%{transform:scale(1)}14%{transform:scale(1.16)}28%{transform:scale(1)}42%{transform:scale(1.1)}70%{transform:scale(1)}}
+.kiss-zone{position:relative;margin-top:6px}
+#kissBtn{margin-top:30px}
+.kiss-msg{height:28px;margin-top:16px;font-family:var(--hand);font-size:25px;color:var(--rose-deep);transition:opacity .4s}
+.ps{margin-top:26px;font-size:14px;line-height:1.55;color:var(--ink-soft);max-width:320px;margin-left:auto;margin-right:auto}
+.ps b{font-weight:500;color:var(--ink)}
+.restart{margin-top:16px;background:none;border:0;font:inherit;font-size:13px;color:var(--ink-soft);opacity:.7;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}
+
+/* gros bisou */
+.bigkiss{position:fixed;left:50%;top:50%;z-index:30;pointer-events:none;width:180px;height:180px;margin:-90px 0 0 -90px}
+.bigkiss svg{width:100%;height:100%;overflow:visible}
+.bigkiss.go{animation:kissIn 1.6s var(--ease) forwards}
+@keyframes kissIn{
+  0%{transform:scale(.2) rotate(-20deg);opacity:0}
+  25%{transform:scale(1.1) rotate(6deg);opacity:1}
+  40%{transform:scale(.95) rotate(-2deg)}
+  70%{transform:scale(1) rotate(0);opacity:1}
+  100%{transform:scale(1.4) translateY(-40px);opacity:0}
+}
+.spark{position:fixed;z-index:29;width:18px;height:18px;pointer-events:none;will-change:transform,opacity}
+
+/* ---------- chrome : musique + progression ---------- */
+.topbar{position:fixed;z-index:10;top:calc(env(safe-area-inset-top) + 14px);right:14px;left:14px;display:flex;justify-content:flex-end;pointer-events:none}
+.music{
+  pointer-events:auto;display:inline-flex;align-items:center;gap:8px;
+  padding:8px 13px 8px 11px;border-radius:999px;border:0;cursor:pointer;
+  font-family:var(--sans);font-size:12.5px;color:var(--ink-soft);
+  background:rgba(255,251,247,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 0 0 1px rgba(74,43,51,.08), 0 6px 16px -10px rgba(122,70,78,.4);
+  transition:color .3s, background .3s;
+}
+.music .bars{display:flex;gap:2px;align-items:flex-end;height:12px}
+.music .bars i{width:2px;height:4px;background:currentColor;border-radius:1px;transition:height .3s}
+.music.on{color:var(--rose-deep)}
+.music.on .bars i{animation:eq 1s ease-in-out infinite}
+.music.on .bars i:nth-child(2){animation-delay:-.4s}
+.music.on .bars i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{height:3px}50%{height:12px}}
+.progress{position:fixed;z-index:10;bottom:calc(env(safe-area-inset-bottom) + 16px);left:50%;transform:translateX(-50%);display:flex;justify-content:center;gap:8px;pointer-events:none;padding:9px 12px;border-radius:999px;background:rgba(251,243,236,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.progress i{width:22px;height:3px;border-radius:2px;background:rgba(74,43,51,.12);overflow:hidden;position:relative}
+.progress i::after{content:"";position:absolute;inset:0;background:var(--rose);transform:scaleX(0);transform-origin:left;transition:transform .8s var(--ease)}
+.progress i.on::after{transform:scaleX(1)}
+
+@media (max-width:400px){
+  .letter-card p{font-size:16.5px;line-height:1.58}
+  .jar-wrap{width:172px;height:193px}
+  .note p{font-size:25px}
+}
+@media (min-width:720px){
+  .letter-card{padding:44px 42px 36px}
+  .letter-card p{font-size:18.5px}
+}
+@media (max-height:640px){
+  .envelope{transform:scale(.8);margin-bottom:18px}
+  .jar-wrap{width:160px;height:180px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.2s !important}
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<div id="floaters" aria-hidden="true"></div>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<div class="topbar">
+  <button class="music" id="musicBtn" aria-pressed="false" aria-label="Activer la musique douce">
+    <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span id="musicLabel">musique&nbsp;?</span>
+  </button>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="heartPath" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.6.7-1.5 2.2-2.6 4.3-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/>
+  </defs>
+</svg>
+
+<main>
+  <!-- ÉCRAN 1 -->
+  <section class="screen active" id="s1" aria-label="Accueil">
+    <div class="inner">
+      <div class="envelope rv" id="envelope" aria-hidden="true">
+        <svg viewBox="0 0 168 128">
+          <!-- dos -->
+          <path d="M8 22c0-5 3-8 8-8h136c5 0 8 3 8 8v90c0 5-3 8-8 8H16c-5 0-8-3-8-8z" fill="#F2D3D1"/>
+          <!-- lettre -->
+          <g class="letter">
+            <rect x="22" y="20" width="124" height="84" rx="3" fill="#FFFBF7"/>
+            <path d="M36 40h70M36 52h92M36 64h80" stroke="#EBB9B8" stroke-width="3" stroke-linecap="round"/>
+            <use href="#heartPath" x="0" y="0" transform="translate(112 74) scale(.9)" fill="#D9646E"/>
+          </g>
+          <!-- devant -->
+          <path d="M8 40 84 86l76-46v72c0 5-3 8-8 8H16c-5 0-8-3-8-8z" fill="#F7DEDB"/>
+          <path d="M8 112c0 5 3 8 8 8h136c5 0 8-3 8-8L98 74l-14 9-14-9z" fill="#F4D5D2"/>
+          <!-- rabat -->
+          <path class="flap" d="M8 22c0-5 3-8 8-8h136c5 0 8 3 8 8L84 70z" fill="#EBB9B8"/>
+          <!-- sceau -->
+          <g class="seal">
+            <circle cx="84" cy="62" r="15" fill="#C9505F"/>
+            <circle cx="84" cy="62" r="11.5" fill="none" stroke="#E07B86" stroke-width="1.2" stroke-dasharray="2 2.5"/>
+            <use href="#heartPath" transform="translate(76.5 54.5) scale(.62)" fill="#FFE9E6"/>
+          </g>
+        </svg>
+        <div class="shadow"></div>
+      </div>
+      <p class="kicker rv">pour toi, rien que pour toi</p>
+      <h1 class="rv">Coucou toi<span aria-hidden="true">…</span><svg class="heart-inline" viewBox="0 0 24 24" aria-hidden="true"><use href="#heartPath" fill="#D9646E"/></svg></h1>
+      <p class="lead rv">J'ai quelque chose à te dire.<br>Et promis, cette fois, <b>je suis bien là.</b></p>
+      <button class="btn rv" id="startBtn">Bon, raconte-moi… <span class="arrow" aria-hidden="true">→</span></button>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 2 -->
+  <section class="screen screen-letter" id="s2" aria-label="Mes excuses">
+    <div class="inner">
+      <p class="kicker rv">la partie sérieuse</p>
+      <article class="letter-card rv">
+        <p class="salut rv">Mon cœur,</p>
+        <p class="rv">Je sais que tu attendais mon appel. C'était un moment important pour toi, et je n'étais pas là.</p>
+        <p class="rv">Je ne vais pas te sortir une excuse, parce qu'il n'y en a pas de bonne. Tu avais besoin de moi, et ton téléphone est resté silencieux. C'est moi qui ai raté ça, pas toi.</p>
+        <p class="rv">Je comprends que ça t'ait fait de la peine, et que tu m'en veuilles. Tu as le droit, et je ne vais pas te demander de passer à autre chose avant que tu en aies envie.</p>
+        <p class="rv">Alors voilà, simplement : <em>je suis désolé.</em> Pas « désolé, mais… ». Juste désolé.</p>
+        <p class="sign rv">— moi<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heartPath" fill="#D9646E"/></svg></p>
+      </article>
+      <button class="btn rv" id="toJar">Il y a une suite… <span class="arrow" aria-hidden="true">→</span></button>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 3 -->
+  <section class="screen" id="s3" aria-label="Une petite dose d'amour">
+    <div class="inner">
+      <p class="kicker rv">une petite dose d'amour</p>
+      <h2 class="rv">Le bocal à <em>mots doux</em></h2>
+      <div class="jar-wrap rv" id="jar" role="button" tabindex="0" aria-label="Piocher un mot doux dans le bocal">
+        <svg class="jar" viewBox="0 0 200 224" aria-hidden="true">
+          <!-- couvercle en tissu -->
+          <path d="M44 34c8-14 104-14 112 0l4 10c-30 8-90 8-120 0z" fill="#EBB9B8"/>
+          <path d="M44 34c8-14 104-14 112 0" fill="none" stroke="#D99A9B" stroke-width="2" stroke-dasharray="3 4"/>
+          <path d="M40 44c32 8 88 8 120 0" fill="none" stroke="#C9505F" stroke-width="3" stroke-linecap="round"/>
+          <path d="M100 48c-6 6-16 6-18 12M100 48c6 6 16 6 18 12" fill="none" stroke="#C9505F" stroke-width="2.5" stroke-linecap="round"/>
+          <!-- verre -->
+          <path d="M52 52h96c0 8 8 10 8 22v118c0 14-10 22-24 22H68c-14 0-24-8-24-22V74c0-12 8-14 8-22z" fill="rgba(255,251,247,.55)" stroke="#E3C5C2" stroke-width="2.5"/>
+          <g id="papers">
+            <!-- remplis par le script -->
+          </g>
+          <!-- reflets -->
+          <path d="M58 86c-4 30-4 70 0 100" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".75"/>
+          <path d="M70 80c-2 8-2 14 0 18" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+          <!-- étiquette -->
+          <rect x="70" y="118" width="60" height="34" rx="3" fill="#FFFBF7" stroke="#EBB9B8" stroke-width="1.5" transform="rotate(-3 100 135)"/>
+          <text x="100" y="141" text-anchor="middle" font-family="Caveat, cursive" font-size="17" fill="#B9485A" transform="rotate(-3 100 135)">à piocher</text>
+        </svg>
+        <span class="tap hand" id="tapHint">tape ici
+          <svg viewBox="0 0 34 30" aria-hidden="true"><path d="M30 4C22 4 10 8 6 22m0 0-3-7m3 7 7-3" fill="none" stroke="#B9485A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </div>
+      <div class="note-stage" id="noteStage" aria-live="polite">
+        <p class="note-placeholder rv">Il y a des petits mots là-dedans.<br>Pioche-les un par un.</p>
+      </div>
+      <div class="counter" id="counter" aria-hidden="true"></div>
+      <button class="btn" id="toFinal">La dernière page <span class="arrow" aria-hidden="true">→</span></button>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 4 -->
+  <section class="screen" id="s4" aria-label="Le message final">
+    <div class="inner">
+      <p class="kicker rv">pour finir</p>
+      <p class="final-quote">
+        <span class="line rv">Je ne peux pas remonter le temps,</span>
+        <span class="line rv">mais je peux <em>faire mieux</em> la prochaine fois.</span>
+        <span class="line rv">Tu mérites que je sois présent quand les choses comptent pour toi.</span>
+      </p>
+      <p class="love rv">Je t'aime<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heartPath" fill="#D9646E"/></svg></p>
+      <div class="kiss-zone">
+        <button class="btn rv" id="kissBtn">Un dernier petit bisou ? <svg class="mini" viewBox="0 0 24 24" aria-hidden="true"><use href="#heartPath" fill="#fff"/></svg></button>
+        <p class="kiss-msg" id="kissMsg" aria-live="polite"></p>
+      </div>
+      <p class="ps rv"><b>P.S.</b> Prends le temps qu'il te faut. Quand tu voudras, je suis là&nbsp;: téléphone allumé, sonnerie à fond.</p>
+      <button class="restart rv" id="restart">relire depuis le début</button>
+    </div>
+  </section>
+</main>
+
+<div class="progress" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const HEART = 'M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.6.7-1.5 2.2-2.6 4.3-2.6 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z';
+  const TINTS = ['#EBB9B8', '#F2D3D1', '#E9A3A6', '#D9646E', '#F5C9C3', '#E7B07A'];
+  const heartSVG = (fill, stroke) =>
+    `<svg viewBox="0 0 24 24"><path d="${HEART}" fill="${fill}" ${stroke ? `stroke="${stroke}" stroke-width="1.2"` : ''}/></svg>`;
+
+  /* ---------- cœurs qui flottent ---------- */
+  const floaters = $('#floaters');
+  let floatRate = 900, floatTimer;
+  function spawnFloater() {
+    const el = document.createElement('div');
+    el.className = 'floater';
+    const size = rand(10, 26);
+    const outline = Math.random() < .35;
+    const tint = TINTS[Math.floor(Math.random() * TINTS.length)];
+    el.innerHTML = outline ? heartSVG('none', tint) : heartSVG(tint);
+    el.style.cssText = `left:${rand(-2, 98)}vw;width:${size}px;height:${size}px;
+      --dx:${rand(-40, 40)}px;--r0:${rand(-25, 25)}deg;--r1:${rand(-25, 25)}deg;
+      --s:${rand(.8, 1.15)};--o:${rand(.35, .8)};animation-duration:${rand(9, 16)}s`;
+    floaters.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+  function startFloaters() {
+    clearInterval(floatTimer);
+    if (reduce) return;
+    floatTimer = setInterval(() => { if (!document.hidden) spawnFloater(); }, floatRate);
+  }
+  for (let i = 0; i < 5 && !reduce; i++) setTimeout(spawnFloater, i * 300);
+  startFloaters();
+
+  /* ---------- petites explosions de cœurs ---------- */
+  function burst(x, y, n = 14, spread = 140) {
+    if (reduce) n = Math.min(n, 4);
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('div');
+      s.className = 'spark';
+      const size = rand(10, 22);
+      s.style.width = s.style.height = size + 'px';
+      s.style.left = (x - size / 2) + 'px';
+      s.style.top = (y - size / 2) + 'px';
+      s.innerHTML = heartSVG(TINTS[i % TINTS.length]);
+      document.body.appendChild(s);
+      const a = rand(0, Math.PI * 2), d = rand(spread * .4, spread);
+      const anim = s.animate([
+        { transform: 'translate(0,0) scale(.3) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d - 30}px) scale(1) rotate(${rand(-60, 60)}deg)`, opacity: 1, offset: .6 },
+        { transform: `translate(${Math.cos(a) * d * 1.1}px, ${Math.sin(a) * d + 30}px) scale(.8) rotate(${rand(-90, 90)}deg)`, opacity: 0 }
+      ], { duration: rand(900, 1500), easing: 'cubic-bezier(.22,.8,.24,1)' });
+      anim.onfinish = () => s.remove();
+    }
+  }
+
+  /* ---------- navigation entre écrans ---------- */
+  const screens = $$('.screen');
+  const dots = $$('.progress i');
+  let current = 0, busy = false;
+  async function reveal(screen, base = 350, step = 260) {
+    const items = $$('.rv', screen);
+    items.forEach(i => i.classList.remove('in'));
+    await wait(base);
+    for (const it of items) {
+      if (it.closest('.screen') !== screen) continue;
+      it.classList.add('in');
+      if (screen.scrollHeight > screen.clientHeight + 4) it.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+      await wait(it.dataset.delay ? +it.dataset.delay : step);
+    }
+  }
+  async function go(idx) {
+    if (busy || idx === current) return;
+    busy = true;
+    const from = screens[current], to = screens[idx];
+    from.classList.add('leaving');
+    from.classList.remove('active');
+    await wait(450);
+    from.classList.remove('leaving');
+    to.scrollTop = 0;
+    to.classList.add('active');
+    current = idx;
+    dots.forEach((d, i) => d.classList.toggle('on', i <= idx));
+    busy = false;
+    onEnter(idx);
+  }
+
+  function onEnter(idx) {
+    if (idx === 1) reveal(screens[1], 300, 520);
+    if (idx === 2) { reveal(screens[2], 300, 220); }
+    if (idx === 3) finale();
+  }
+
+  /* écran 1 */
+  reveal(screens[0], 300, 320);
+  $('#startBtn').addEventListener('click', async e => {
+    const env = $('#envelope');
+    env.classList.add('open');
+    const r = env.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, 12, 110);
+    chime(0);
+    await wait(reduce ? 200 : 1300);
+    go(1);
+  });
+
+  /* écran 2 */
+  $('#toJar').addEventListener('click', () => go(2));
+
+  /* ---------- écran 3 : le bocal ---------- */
+  const NOTES = [
+    { t: "Bon, je reconnais que j'ai été nul sur ce coup-là…", s: "🙈", fx: 'wobble' },
+    { t: "Genre, médaille d'or de la nullité. Catégorie : appel manqué.", s: "🥇", fx: 'bounce', small: "Je ne la mérite pas, mais je la garde pour me souvenir." },
+    { t: "Mais sache que tu comptes énormément pour moi.", s: "💌", fx: 'pop' },
+    { t: "Et que ton sourire est quand même l'une de mes choses préférées.", s: "☺️", fx: 'pop' },
+    { t: "Ton rire aussi. Il est dans mon top 3.", s: "✨", fx: 'bounce', small: "Les deux autres places, c'est encore toi." },
+    { t: "Mon téléphone et moi avons eu une discussion sérieuse.", s: "📱", fx: 'wobble', small: "Il est désormais en mode « elle d'abord »." },
+    { t: "Tu as le droit d'être encore fâchée. Je ne suis pas pressé.", s: "🫶", fx: 'pop', small: "Je serai là quand tu auras envie de parler." },
+    { t: "Dernier mot du bocal : merci d'être toi.", s: "🌷", fx: 'bounce', small: "(il reste une toute dernière page…)" }
+  ];
+  const papersG = $('#papers');
+  const counter = $('#counter');
+  const PAPER_POS = [[78,186,-12],[104,190,8],[128,184,-6],[90,168,14],[118,166,-10],[72,150,6],[134,148,12],[100,146,-4]];
+  PAPER_POS.forEach(([x, y, r], i) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'paper');
+    g.setAttribute('transform', `translate(${x - 12} ${y - 12}) rotate(${r} 12 12)`);
+    const inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    inner.innerHTML = `<path d="${HEART}" fill="${['#EBB9B8','#F2D3D1','#E9A3A6','#F5C9C3','#E7B07A','#EBB9B8','#D9646E','#F2D3D1'][i]}" stroke="rgba(185,72,90,.25)" stroke-width=".8"/>
+      <path d="M12 8 12 17" stroke="rgba(255,255,255,.6)" stroke-width=".8"/>`;
+    g.appendChild(inner);
+    papersG.appendChild(g);
+    counter.appendChild(document.createElement('i'));
+  });
+  const papers = $$('.paper', papersG).reverse(); // on pioche ceux du haut en premier
+  let picked = 0, jarBusy = false;
+  const jar = $('#jar');
+  async function pick() {
+    if (jarBusy || picked >= NOTES.length) {
+      if (picked >= NOTES.length) { jar.classList.remove('shake'); void jar.offsetWidth; jar.classList.add('shake'); }
+      return;
+    }
+    jarBusy = true;
+    $('#tapHint').style.opacity = 0;
+    jar.classList.remove('shake'); void jar.offsetWidth; jar.classList.add('shake');
+    const paper = papers[picked];
+    const pr = paper.getBoundingClientRect();
+    paper.classList.add('gone');
+    // un cœur s'envole du bocal
+    const fh = document.createElement('div');
+    fh.className = 'flyheart';
+    fh.innerHTML = heartSVG('#D9646E');
+    fh.style.left = (pr.left + pr.width / 2 - 17) + 'px';
+    fh.style.top = (pr.top + pr.height / 2 - 17) + 'px';
+    document.body.appendChild(fh);
+    const stage = $('#noteStage');
+    const sr = stage.getBoundingClientRect();
+    const dx = sr.left + sr.width / 2 - (pr.left + pr.width / 2);
+    const dy = sr.top + sr.height / 2 - (pr.top + pr.height / 2);
+    chime(picked + 1);
+    await fh.animate([
+      { transform: 'translate(0,0) scale(.6)', opacity: 1 },
+      { transform: `translate(${dx * .4}px, ${-90}px) scale(1.3) rotate(-15deg)`, opacity: 1, offset: .45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.4) rotate(10deg)`, opacity: 0 }
+    ], { duration: reduce ? 10 : 750, easing: 'cubic-bezier(.4,0,.2,1)' }).finished;
+    fh.remove();
+
+    const n = NOTES[picked];
+    const rot = (picked % 2 ? 1.6 : -1.8) + rand(-.6, .6);
+    stage.innerHTML = `<div class="note ${n.fx}" style="--rot:${rot.toFixed(2)}deg">
+        <p>${n.t}</p>${n.small ? `<small>${n.small}</small>` : ''}
+        <span class="sticker" aria-hidden="true">${n.s}</span></div>`;
+    const nr = stage.getBoundingClientRect();
+    burst(nr.left + nr.width / 2, nr.top + nr.height / 2, 8, 120);
+    counter.children[picked].classList.add('on');
+    picked++;
+    if (picked === NOTES.length) {
+      setTimeout(() => { const b = $('#toFinal'); b.classList.add('show'); b.style.scrollMarginBottom = '100px'; b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 900);
+      const lbl = jar.querySelector('text');
+      lbl.textContent = 'vide (pour l’instant)';
+      lbl.setAttribute('font-size', '11.5');
+    }
+    setTimeout(() => (jarBusy = false), reduce ? 50 : 450);
+  }
+  jar.addEventListener('click', pick);
+  jar.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  $('#toFinal').addEventListener('click', () => go(3));
+
+  /* ---------- écran 4 : pluie de cœurs ---------- */
+  const cv = $('#rain'), ctx = cv.getContext('2d');
+  const heartP = new Path2D(HEART);
+  let drops = [], raining = false, rainUntil = 0, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+  }
+  addEventListener('resize', resize); resize();
+  function addDrop(burstMode) {
+    drops.push({
+      x: rand(0, innerWidth), y: burstMode ? rand(-innerHeight * .6, -20) : -30,
+      s: rand(.5, 1.3), vy: rand(1.1, 2.6), sway: rand(.6, 1.8), ph: rand(0, 6.28),
+      rot: rand(-.4, .4), vr: rand(-.01, .01), c: TINTS[Math.floor(rand(0, TINTS.length))], a: rand(.55, .95)
+    });
+  }
+  function rain(ms, density = 1) {
+    if (reduce) return;
+    rainUntil = Math.max(rainUntil, performance.now() + ms);
+    for (let i = 0; i < 40 * density; i++) addDrop(true);
+    if (!raining) { raining = true; requestAnimationFrame(tick); }
+  }
+  let lastAdd = 0;
+  function tick(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (t < rainUntil && t - lastAdd > 70) { addDrop(false); lastAdd = t; }
+    drops = drops.filter(d => d.y < innerHeight + 40);
+    for (const d of drops) {
+      d.y += d.vy; d.ph += .03; d.rot += d.vr;
+      const x = d.x + Math.sin(d.ph) * 14 * d.sway;
+      ctx.save();
+      ctx.globalAlpha = d.a;
+      ctx.translate(x, d.y); ctx.rotate(d.rot + Math.sin(d.ph) * .2);
+      ctx.scale(d.s, d.s); ctx.translate(-12, -12);
+      ctx.fillStyle = d.c; ctx.fill(heartP);
+      ctx.restore();
+    }
+    if (drops.length || t < rainUntil) requestAnimationFrame(tick);
+    else { raining = false; ctx.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+
+  async function finale() {
+    $('.bg').style.background = 'radial-gradient(120% 70% at 50% -10%, #FBDDDA 0%, rgba(251,221,218,0) 60%), radial-gradient(90% 60% at 100% 110%, #F4D2CC 0%, rgba(244,210,204,0) 55%), var(--cream)';
+    await reveal(screens[3], 300, 700);
+  }
+  // la pluie démarre quand « Je t'aime » apparaît
+  new MutationObserver(() => {
+    if ($('.love').classList.contains('in') && !finaleRained) { finaleRained = true; rain(5000, 1); chord(); }
+  }).observe($('.love'), { attributes: true, attributeFilter: ['class'] });
+  let finaleRained = false;
+
+  /* bisou */
+  const KISS_MSGS = [
+    "Bisou envoyé. Livraison express ✨",
+    "Et un deuxième, pour la route.",
+    "Tu sais que tu peux appuyer à l'infini ?",
+    "Stock de bisous : illimité.",
+    "Ok, j'arrête… non, en fait, jamais.",
+    "Bisou n°{n}. Je compte, hein."
+  ];
+  let kisses = 0;
+  $('#kissBtn').addEventListener('click', e => {
+    kisses++;
+    const b = e.currentTarget.getBoundingClientRect();
+    burst(b.left + b.width / 2, b.top + b.height / 2, 18, 170);
+    const k = document.createElement('div');
+    k.className = 'bigkiss';
+    k.innerHTML = `<svg viewBox="0 0 180 180" aria-hidden="true">
+      <defs><radialGradient id="kg" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#F08C96"/><stop offset="1" stop-color="#C9505F"/></radialGradient></defs>
+      <g transform="translate(18 22) scale(6)"><path d="${HEART}" fill="url(#kg)"/></g>
+      <path d="M58 64c6-8 18-10 26-4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+      <text x="90" y="104" text-anchor="middle" font-family="Caveat, cursive" font-size="27" fill="#FFF3F1" font-weight="600">smack !</text>
+    </svg>`;
+    document.body.appendChild(k);
+    requestAnimationFrame(() => k.classList.add('go'));
+    setTimeout(() => k.remove(), 1700);
+    rain(1800, .6);
+    kissSound();
+    const msg = $('#kissMsg');
+    const txt = KISS_MSGS[Math.min(kisses - 1, KISS_MSGS.length - 1)].replace('{n}', kisses);
+    msg.style.opacity = 0;
+    setTimeout(() => { msg.textContent = txt; msg.style.opacity = 1; }, 180);
+    if (kisses === 1) e.currentTarget.firstChild.textContent = 'Encore un ? ';
+  });
+
+  $('#restart').addEventListener('click', () => {
+    // remise à zéro douce
+    picked = 0; kisses = 0; finaleRained = false;
+    papers.forEach(p => p.classList.remove('gone'));
+    $$('#counter i').forEach(i => i.classList.remove('on'));
+    $('#noteStage').innerHTML = '<p class="note-placeholder rv in">Il y a des petits mots là-dedans.<br>Pioche-les un par un.</p>';
+    $('#toFinal').classList.remove('show');
+    const lbl = jar.querySelector('text'); lbl.textContent = 'à piocher'; lbl.setAttribute('font-size', '17');
+    $('#tapHint').style.opacity = 1;
+    $('#envelope').classList.remove('open');
+    $('#kissBtn').firstChild.textContent = 'Un dernier petit bisou ? ';
+    $('#kissMsg').textContent = '';
+    $('.bg').style.background = '';
+    go(0).then(() => reveal(screens[0], 200, 260));
+  });
+
+  /* ---------- musique douce (générée, facultative) ---------- */
+  let ac, master, musicOn = false, musicTimer, step = 0;
+  function ensureAudio() {
+    if (ac) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = 0;
+    // petit écho pour un son de boîte à musique
+    const delay = ac.createDelay(); delay.delayTime.value = .33;
+    const fb = ac.createGain(); fb.gain.value = .28;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+    master.connect(lp); lp.connect(ac.destination);
+    lp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(ac.destination);
+    return true;
+  }
+  function note(freq, when, dur = 1.8, vol = .22, type = 'sine') {
+    if (!ac) return;
+    const o = ac.createOscillator(), g = ac.createGain();
+    const o2 = ac.createOscillator(), g2 = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    o2.type = 'sine'; o2.frequency.value = freq * 2.01; g2.gain.value = .18;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(vol, when + .012);
+    g.gain.exponentialRampToValueAtTime(.0001, when + dur);
+    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+    o.start(when); o2.start(when); o.stop(when + dur + .05); o2.stop(when + dur + .05);
+  }
+  const N = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A3: 220, F3: 174.61, G3: 196, C3: 130.81, E3: 164.81 };
+  // F – C – Am – G, arpèges lents
+  const PROG = [
+    [N.F3, N.A4, N.C5, N.E5, N.C5, N.A4],
+    [N.C3, N.G4, N.C5, N.E5, N.C5, N.G4],
+    [N.A3, N.E4, N.A4, N.C5, N.A4, N.E4],
+    [N.G3, N.D4, N.G4, N.B4, N.D5, N.B4]
+  ];
+  function schedule() {
+    const beat = .42;
+    const t0 = ac.currentTime + .05;
+    const bar = PROG[Math.floor(step / 6) % 4];
+    const i = step % 6;
+    note(bar[i], t0, i === 0 ? 3.2 : 1.9, i === 0 ? .16 : .12);
+    if (i === 0) note(bar[0] * 2, t0, 3, .05);
+    step++;
+    musicTimer = setTimeout(schedule, beat * 1000);
+  }
+  function setMusic(on) {
+    if (on && !ensureAudio()) return;
+    musicOn = on;
+    const btn = $('#musicBtn');
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on);
+    $('#musicLabel').textContent = on ? 'musique' : 'musique ?';
+    if (on) {
+      ac.resume();
+      master.gain.cancelScheduledValues(ac.currentTime);
+      master.gain.setTargetAtTime(.55, ac.currentTime, .6);
+      clearTimeout(musicTimer); schedule();
+    } else if (ac) {
+      master.gain.setTargetAtTime(0, ac.currentTime, .25);
+      clearTimeout(musicTimer);
+    }
+  }
+  $('#musicBtn').addEventListener('click', () => setMusic(!musicOn));
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.hidden) { clearTimeout(musicTimer); ac.suspend(); }
+    else if (musicOn) { ac.resume(); schedule(); }
+  });
+  // petits sons d'interaction, seulement si la musique est activée
+  function chime(i) {
+    if (!musicOn || !ac) return;
+    const scale = [N.C5, N.D5, N.E5, N.G5, N.E5 * 2 / 1.0 / 2, N.G5, N.D5, N.E5, N.C5 * 2];
+    note(scale[i % scale.length], ac.currentTime + .02, 1.2, .14);
+  }
+  function chord() {
+    if (!musicOn || !ac) return;
+    [N.C4, N.E4, N.G4, N.C5].forEach((f, i) => note(f, ac.currentTime + .05 + i * .09, 3, .1));
+  }
+  function kissSound() {
+    if (!musicOn || !ac) return;
+    const t = ac.currentTime + .01;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(1800, t + .07);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .01);
+    g.gain.exponentialRampToValueAtTime(.0001, t + .12);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + .15);
+    note(N.G5, t + .12, .9, .08);
+  }
+})();
+</script>
+</body>
+</html>
