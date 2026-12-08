@@ -34,7 +34,7 @@ jobs:
               try {
                 await p.goto(process.env.SHORT, { waitUntil: 'networkidle', timeout: 45000 });
                 await p.waitForTimeout(3000);
-                const m = await p.evaluate(() => ({ titre: document.title, largeur: innerWidth, debord: document.documentElement.scrollWidth > innerWidth,
+                const m = await p.evaluate(() => ({ titre: document.title, alice: document.body.innerText.includes('Alice'), largeur: innerWidth, debord: document.documentElement.scrollWidth > innerWidth,
                   fraunces: document.fonts.check('italic 40px Fraunces'), caveat: document.fonts.check('20px Caveat') }));
                 console.log('==', nom, JSON.stringify(m));
                 await p.click('#startBtn', { timeout: 8000 }); await p.waitForTimeout(6000);
