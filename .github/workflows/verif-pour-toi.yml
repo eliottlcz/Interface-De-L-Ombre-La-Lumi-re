@@ -37,6 +37,8 @@ jobs:
             const r = await p.goto(process.env.URL, { waitUntil: 'networkidle' });
             console.log('HTTP', r.status(), r.headers()['content-type']);
             await p.waitForTimeout(3000);
+            console.log('URL finale', p.url(), 'titre', await p.title());
+            const html = await p.content(); console.log('taille DOM', html.length, html.slice(0, 600).replace(/\n/g,' '));
             console.log('papiers', await p.locator('#papers .paper').count());
             await p.click('#startBtn'); await p.waitForTimeout(6000);
             await p.click('#toJar'); await p.waitForTimeout(2500);
