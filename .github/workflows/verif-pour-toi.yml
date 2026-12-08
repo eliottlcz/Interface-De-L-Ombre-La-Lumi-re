@@ -11,8 +11,12 @@ jobs:
         run: |
           LONG="https://htmlpreview.github.io/?https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/pour-toi/index.html"
           ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$LONG")
-          SHORT=$(curl -sS "https://tinyurl.com/api-create.php?url=${ENC}&alias=coucou-toi-${GITHUB_SHA:0:6}" || true)
-          case "$SHORT" in https://tinyurl.com/*) ;; *) SHORT=$(curl -sS "https://tinyurl.com/api-create.php?url=${ENC}");; esac
+          SHORT=""
+          for API in "https://is.gd/create.php?format=simple&shorturl=coucoutoi${GITHUB_SHA:0:5}&url=${ENC}" "https://is.gd/create.php?format=simple&url=${ENC}" "https://v.gd/create.php?format=simple&url=${ENC}" "https://tinyurl.com/api-create.php?url=${ENC}"; do
+            R=$(curl -sS -m 20 "$API" || true); echo "essai: $R"
+            case "$R" in https://*) SHORT="$R"; break;; esac
+          done
+          [ -n "$SHORT" ] || SHORT="$LONG"
           echo "LIEN_COURT $SHORT"
           curl -sS -o /dev/null -w 'redirection: %{http_code} -> %{redirect_url}\n' "$SHORT"
           echo "SHORT=$SHORT" >> "$GITHUB_ENV"; echo "LONG=$LONG" >> "$GITHUB_ENV"
