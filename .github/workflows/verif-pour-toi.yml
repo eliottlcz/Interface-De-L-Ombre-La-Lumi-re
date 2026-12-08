@@ -7,36 +7,43 @@ jobs:
   verif:
     runs-on: ubuntu-latest
     steps:
-      - name: Parcours complet sur iPhone simule, pour chaque hebergeur
+      - name: Lien court
+        run: |
+          LONG="https://htmlpreview.github.io/?https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/pour-toi/index.html"
+          ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$LONG")
+          SHORT=$(curl -sS "https://tinyurl.com/api-create.php?url=${ENC}&alias=coucou-toi-${GITHUB_SHA:0:6}" || true)
+          case "$SHORT" in https://tinyurl.com/*) ;; *) SHORT=$(curl -sS "https://tinyurl.com/api-create.php?url=${ENC}");; esac
+          echo "LIEN_COURT $SHORT"
+          curl -sS -o /dev/null -w 'redirection: %{http_code} -> %{redirect_url}\n' "$SHORT"
+          echo "SHORT=$SHORT" >> "$GITHUB_ENV"; echo "LONG=$LONG" >> "$GITHUB_ENV"
+      - name: Parcours complet (iPhone et ordinateur)
         run: |
           cd "$RUNNER_TEMP"
           npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null 2>&1
           cat > t.js <<'JS'
           const { chromium, devices } = require('playwright');
-          const R = process.env.GITHUB_REPOSITORY, S = process.env.GITHUB_SHA;
-          const urls = [
-            `https://htmlpreview.github.io/?https://github.com/${R}/blob/${S}/pour-toi/index.html`,
-            `https://cdn.statically.io/gh/${R}/${S}/pour-toi/index.html`,
-            `https://raw.githack.com/${R}/${S}/pour-toi/index.html`,
-          ];
           (async () => {
-            const b = await chromium.launch();
-            for (const url of urls) {
-              const p = await (await b.newContext(devices['iPhone 13'])).newPage();
+            const b = await chromium.launch(); let ok = true;
+            for (const [nom, opts] of [['iPhone', devices['iPhone 13']], ['Android', devices['Pixel 7']], ['ordinateur', { viewport: { width: 1366, height: 820 } }]]) {
+              const p = await (await b.newContext(opts)).newPage();
               const errs = []; p.on('pageerror', e => errs.push(e.message));
               try {
-                const r = await p.goto(url, { waitUntil: 'networkidle', timeout: 40000 });
+                await p.goto(process.env.SHORT, { waitUntil: 'networkidle', timeout: 45000 });
                 await p.waitForTimeout(3000);
-                console.log('==', url, '| HTTP', r.status(), r.headers()['content-type'], '| titre', await p.title());
+                const m = await p.evaluate(() => ({ titre: document.title, largeur: innerWidth, debord: document.documentElement.scrollWidth > innerWidth,
+                  fraunces: document.fonts.check('italic 40px Fraunces'), caveat: document.fonts.check('20px Caveat') }));
+                console.log('==', nom, JSON.stringify(m));
                 await p.click('#startBtn', { timeout: 8000 }); await p.waitForTimeout(6000);
                 await p.click('#toJar'); await p.waitForTimeout(2500);
                 for (let i = 0; i < 8; i++) { await p.click('#jar'); await p.waitForTimeout(1300); }
                 await p.click('#toFinal'); await p.waitForTimeout(4000);
                 await p.click('#kissBtn'); await p.waitForTimeout(800);
-                console.log('RESULTAT', url, '| bisou:', await p.textContent('#kissMsg'), '| erreurs:', JSON.stringify(errs));
-              } catch (e) { console.log('ECHEC', url, e.message.split('\n')[0], JSON.stringify(errs)); }
+                const msg = await p.textContent('#kissMsg');
+                console.log('RESULTAT', nom, '| bisou:', msg, '| erreurs:', JSON.stringify(errs));
+                if (!msg || errs.length) ok = false;
+              } catch (e) { ok = false; console.log('ECHEC', nom, e.message.split('\n')[0]); }
             }
-            await b.close();
+            await b.close(); process.exit(ok ? 0 : 1);
           })();
           JS
           node t.js
